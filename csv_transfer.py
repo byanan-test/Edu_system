@@ -27,18 +27,18 @@ def build_export_rows(resource, items):
     """把实体列表转换为 CSV 表头和行数据。"""
     if resource == "majors":
         headers = ["major_code", "major_name", "department", "description"]
-        rows = [
-            [item.major_code, item.major_name, item.department or "", item.description or ""]
-            for item in items
-        ]
+        rows = [[item.major_code, item.major_name, item.department or "", item.description or ""] for item in items]
         return headers, rows
 
     if resource == "classes":
         headers = ["class_no", "class_name", "grade", "major_code", "head_teacher"]
         rows = [
             [
-                item.class_no, item.class_name, item.grade,
-                getattr(item, "major_code", None) or "", item.head_teacher or "",
+                item.class_no,
+                item.class_name,
+                item.grade,
+                getattr(item, "major_code", None) or "",
+                item.head_teacher or "",
             ]
             for item in items
         ]
@@ -46,14 +46,27 @@ def build_export_rows(resource, items):
 
     if resource == "students":
         headers = [
-            "student_no", "name", "gender", "age", "phone", "status",
-            "class_no", "major_code", "description",
+            "student_no",
+            "name",
+            "gender",
+            "age",
+            "phone",
+            "status",
+            "class_no",
+            "major_code",
+            "description",
         ]
         rows = [
             [
-                item.student_no or "", item.name, item.gender, item.age,
-                item.phone, item.status, item.class_no or "",
-                item.major_code or "", item.description or "",
+                item.student_no or "",
+                item.name,
+                item.gender,
+                item.age,
+                item.phone,
+                item.status,
+                item.class_no or "",
+                item.major_code or "",
+                item.description or "",
             ]
             for item in items
         ]
@@ -61,14 +74,23 @@ def build_export_rows(resource, items):
 
     if resource == "courses":
         headers = [
-            "course_no", "course_name", "credit", "class_hours",
-            "course_type", "major_code", "description",
+            "course_no",
+            "course_name",
+            "credit",
+            "class_hours",
+            "course_type",
+            "major_code",
+            "description",
         ]
         rows = [
             [
-                item.course_no, item.course_name, item.credit,
-                item.class_hours, item.course_type,
-                item.major_code or "", item.description or "",
+                item.course_no,
+                item.course_name,
+                item.credit,
+                item.class_hours,
+                item.course_type,
+                item.major_code or "",
+                item.description or "",
             ]
             for item in items
         ]
@@ -76,13 +98,23 @@ def build_export_rows(resource, items):
 
     if resource == "enrollments":
         headers = [
-            "student_no", "student_name", "course_no", "course_name",
-            "semester", "usual_score", "exam_score", "final_score", "status",
+            "student_no",
+            "student_name",
+            "course_no",
+            "course_name",
+            "semester",
+            "usual_score",
+            "exam_score",
+            "final_score",
+            "status",
         ]
         rows = [
             [
-                item.student_no or "", item.student_name or "",
-                item.course_no or "", item.course_name or "", item.semester,
+                item.student_no or "",
+                item.student_name or "",
+                item.course_no or "",
+                item.course_name or "",
+                item.semester,
                 "" if item.usual_score is None else item.usual_score,
                 "" if item.exam_score is None else item.exam_score,
                 "" if item.final_score is None else item.final_score,
@@ -94,10 +126,7 @@ def build_export_rows(resource, items):
 
     if resource == "teachers":
         headers = ["teacher_no", "name", "department", "title"]
-        rows = [
-            [item.teacher_no or "", item.name, item.department or "", item.title or ""]
-            for item in items
-        ]
+        rows = [[item.teacher_no or "", item.name, item.department or "", item.title or ""] for item in items]
         return headers, rows
 
     raise ValueError("不支持导出该模块。")
@@ -142,9 +171,22 @@ def format_datetime_text(value):
 def build_transcript_export(transcript):
     """把成绩单聚合结果转换为 CSV 表头与行数据。"""
     headers = [
-        "学号", "姓名", "性别", "班级", "专业", "学籍状态",
-        "学期", "课程编号", "课程名称", "学分", "课程类型",
-        "平时成绩", "考试成绩", "总评成绩", "绩点", "选课状态",
+        "学号",
+        "姓名",
+        "性别",
+        "班级",
+        "专业",
+        "学籍状态",
+        "学期",
+        "课程编号",
+        "课程名称",
+        "学分",
+        "课程类型",
+        "平时成绩",
+        "考试成绩",
+        "总评成绩",
+        "绩点",
+        "选课状态",
     ]
     student = transcript.get("student") or {}
     records = transcript.get("records") or []
@@ -177,24 +219,46 @@ def build_transcript_export(transcript):
     summary = transcript.get("summary") or {}
     if summary:
         rows.append([])
-        rows.append([
-            "学业汇总", "", "", "", "", "",
-            "选课总数", summary.get("total_courses", ""),
-            "通过门数", summary.get("passed_courses", ""),
-            "已获学分", summary.get("earned_credits", ""),
-            "已修学分", summary.get("attempted_credits", ""),
-            "平均总评", summary.get("average_score", ""),
-            "平均绩点", summary.get("gpa", ""),
-            "", "",
-        ])
+        rows.append(
+            [
+                "学业汇总",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "选课总数",
+                summary.get("total_courses", ""),
+                "通过门数",
+                summary.get("passed_courses", ""),
+                "已获学分",
+                summary.get("earned_credits", ""),
+                "已修学分",
+                summary.get("attempted_credits", ""),
+                "平均总评",
+                summary.get("average_score", ""),
+                "平均绩点",
+                summary.get("gpa", ""),
+                "",
+                "",
+            ]
+        )
     return headers, rows
 
 
 def build_audit_export_rows(items):
     """把审计日志实体列表转换为 CSV 表头与行数据。"""
     headers = [
-        "编号", "操作时间", "操作人", "角色", "操作类型",
-        "业务模块", "记录编号", "操作说明", "结果", "来源IP",
+        "编号",
+        "操作时间",
+        "操作人",
+        "角色",
+        "操作类型",
+        "业务模块",
+        "记录编号",
+        "操作说明",
+        "结果",
+        "来源IP",
     ]
     rows = [
         [

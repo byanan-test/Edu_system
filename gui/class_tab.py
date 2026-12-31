@@ -19,8 +19,7 @@ from gui.gui_support import (
 class ClassTab(BaseTab):
     """班级信息的增删改查界面。"""
 
-    def __init__(self, parent, class_dao, major_dao, set_status,
-                 on_data_changed=None):
+    def __init__(self, parent, class_dao, major_dao, set_status, on_data_changed=None):
         super().__init__(parent, set_status, on_data_changed)
         self.dao = class_dao
         self.major_dao = major_dao
@@ -70,28 +69,34 @@ class ClassTab(BaseTab):
                 sticky="ew",
             )
 
-        ttk.Label(form, text="专业", style="Field.TLabel").grid(
-            row=1, column=2, padx=(0, 10), pady=9, sticky="e")
-        self.major_combo = ttk.Combobox(
-            form, textvariable=self.major_var, state="readonly")
+        ttk.Label(form, text="专业", style="Field.TLabel").grid(row=1, column=2, padx=(0, 10), pady=9, sticky="e")
+        self.major_combo = ttk.Combobox(form, textvariable=self.major_var, state="readonly")
         self.major_combo.grid(row=1, column=3, pady=9, sticky="ew")
 
         button_bar = ttk.Frame(form_card, style="Card.TFrame", padding=(18, 0, 18, 16))
         button_bar.pack(fill="x")
         ttk.Button(
-            button_bar, text="＋ 添加班级", style="Primary.TButton",
+            button_bar,
+            text="＋ 添加班级",
+            style="Primary.TButton",
             command=self.add_item,
         ).pack(side="left", padx=(0, 10))
         ttk.Button(
-            button_bar, text="保存修改", style="Success.TButton",
+            button_bar,
+            text="保存修改",
+            style="Success.TButton",
             command=self.update_item,
         ).pack(side="left", padx=(0, 10))
         ttk.Button(
-            button_bar, text="删除选中", style="Danger.TButton",
+            button_bar,
+            text="删除选中",
+            style="Danger.TButton",
             command=self.delete_item,
         ).pack(side="left", padx=(0, 10))
         ttk.Button(
-            button_bar, text="清空表单", style="Neutral.TButton",
+            button_bar,
+            text="清空表单",
+            style="Neutral.TButton",
             command=self.clear_form,
         ).pack(side="left")
 
@@ -116,8 +121,10 @@ class ClassTab(BaseTab):
         search_bar.pack(side="right")
 
         tk.Label(
-            search_bar, text="编号 / 名称 / 专业",
-            bg=COLOR_CARD, fg=COLOR_MUTED,
+            search_bar,
+            text="编号 / 名称 / 专业",
+            bg=COLOR_CARD,
+            fg=COLOR_MUTED,
             font=("Microsoft YaHei UI", 9),
         ).pack(side="left", padx=(0, 7))
 
@@ -126,11 +133,15 @@ class ClassTab(BaseTab):
         entry.bind("<Return>", lambda _event: self.search_items())
 
         ttk.Button(
-            search_bar, text="查询", style="Primary.TButton",
+            search_bar,
+            text="查询",
+            style="Primary.TButton",
             command=self.search_items,
         ).pack(side="left", padx=(0, 8))
         ttk.Button(
-            search_bar, text="全部", style="Neutral.TButton",
+            search_bar,
+            text="全部",
+            style="Neutral.TButton",
             command=self.refresh_table,
         ).pack(side="left")
 
@@ -146,9 +157,7 @@ class ClassTab(BaseTab):
             self.show_error("专业读取失败", database_error_message(exc))
             self.majors = []
 
-        self.major_label_to_id = {
-            self.major_label(item): item.mid for item in self.majors
-        }
+        self.major_label_to_id = {self.major_label(item): item.mid for item in self.majors}
         labels = list(self.major_label_to_id.keys())
         self.major_combo["values"] = labels
 
@@ -306,9 +315,7 @@ class ClassTab(BaseTab):
         if self.selected_id is None:
             self.show_warning("请先选择要删除的班级。")
             return
-        if not self.ask_confirm(
-            "删除班级后，班内学生将变为“未分配班级”。确定继续吗？"
-        ):
+        if not self.ask_confirm("删除班级后，班内学生将变为“未分配班级”。确定继续吗？"):
             return
 
         try:

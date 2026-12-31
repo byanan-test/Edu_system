@@ -31,8 +31,7 @@ def login_rate_key(ip, username):
 class LoginRateLimiter:
     """内存登录限流器：窗口期内失败次数达到阈值后临时锁定。"""
 
-    def __init__(self, max_attempts=5, window_seconds=300,
-                 lock_seconds=300, clock=None):
+    def __init__(self, max_attempts=5, window_seconds=300, lock_seconds=300, clock=None):
         self.max_attempts = max(1, int(max_attempts))
         self.window_seconds = max(1, int(window_seconds))
         self.lock_seconds = max(1, int(lock_seconds))
@@ -58,13 +57,8 @@ class LoginRateLimiter:
     def record_failure(self, key):
         """记录一次失败；触发锁定时返回锁定秒数，否则返回 0。"""
         now = self._now()
-        record = self._records.setdefault(
-            key, {"failures": [], "locked_until": 0}
-        )
-        failures = [
-            stamp for stamp in record["failures"]
-            if now - stamp < self.window_seconds
-        ]
+        record = self._records.setdefault(key, {"failures": [], "locked_until": 0})
+        failures = [stamp for stamp in record["failures"] if now - stamp < self.window_seconds]
         failures.append(now)
         if len(failures) >= self.max_attempts:
             record["failures"] = []
@@ -85,10 +79,7 @@ class LoginRateLimiter:
             locked_until = record.get("locked_until", 0)
             if locked_until > now:
                 continue
-            failures = [
-                stamp for stamp in record.get("failures", [])
-                if now - stamp < self.window_seconds
-            ]
+            failures = [stamp for stamp in record.get("failures", []) if now - stamp < self.window_seconds]
             if failures:
                 record["failures"] = failures
             else:

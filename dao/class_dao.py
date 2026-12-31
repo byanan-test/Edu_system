@@ -15,8 +15,12 @@ class ClassDAO(PagedQueryMixin):
         LEFT JOIN majors m ON c.major_id = m.id
     """
     KEYWORD_COLUMNS = (
-        "c.class_no", "c.class_name", "c.grade", "c.major",
-        "m.major_name", "c.head_teacher",
+        "c.class_no",
+        "c.class_name",
+        "c.grade",
+        "c.major",
+        "m.major_name",
+        "c.head_teacher",
     )
     FILTER_COLUMNS = {
         "major_id": ("c.major_id = %s", True),
@@ -45,14 +49,17 @@ class ClassDAO(PagedQueryMixin):
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                cursor.execute(sql, (
-                    school_class.class_no,
-                    school_class.class_name,
-                    school_class.grade,
-                    school_class.major,
-                    school_class.major_id,
-                    school_class.head_teacher,
-                ))
+                cursor.execute(
+                    sql,
+                    (
+                        school_class.class_no,
+                        school_class.class_name,
+                        school_class.grade,
+                        school_class.major,
+                        school_class.major_id,
+                        school_class.head_teacher,
+                    ),
+                )
                 school_class.cid = cursor.lastrowid
             connection.commit()
             return school_class.cid
@@ -77,15 +84,18 @@ class ClassDAO(PagedQueryMixin):
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                row_count = cursor.execute(sql, (
-                    school_class.class_no,
-                    school_class.class_name,
-                    school_class.grade,
-                    school_class.major,
-                    school_class.major_id,
-                    school_class.head_teacher,
-                    school_class.cid,
-                ))
+                row_count = cursor.execute(
+                    sql,
+                    (
+                        school_class.class_no,
+                        school_class.class_name,
+                        school_class.grade,
+                        school_class.major,
+                        school_class.major_id,
+                        school_class.head_teacher,
+                        school_class.cid,
+                    ),
+                )
             connection.commit()
             return row_count
         except Exception:
@@ -135,7 +145,9 @@ class ClassDAO(PagedQueryMixin):
 
     def search(self, keyword):
         """按班级编号、名称、专业或班主任模糊查询。"""
-        sql = self.SELECT_SQL + """
+        sql = (
+            self.SELECT_SQL
+            + """
             WHERE c.class_no LIKE %s
                OR c.class_name LIKE %s
                OR c.grade LIKE %s
@@ -144,6 +156,7 @@ class ClassDAO(PagedQueryMixin):
                OR c.head_teacher LIKE %s
             ORDER BY c.id DESC
         """
+        )
         like_value = f"%{keyword}%"
         connection = self.db.connect_database()
         try:

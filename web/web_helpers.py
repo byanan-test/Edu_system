@@ -279,12 +279,8 @@ def build_model(resource, data, resource_id=None):
         )
 
     if resource == "enrollments":
-        usual_score = parse_optional_score(
-            data.get("usual_score"), "平时成绩"
-        )
-        exam_score = parse_optional_score(
-            data.get("exam_score"), "考试成绩"
-        )
+        usual_score = parse_optional_score(data.get("usual_score"), "平时成绩")
+        exam_score = parse_optional_score(data.get("exam_score"), "考试成绩")
         final_score = Enrollment.calculate_final(usual_score, exam_score)
         status = clean_text(data.get("status")) or "已选课"
         semester = require_text(data, "semester", "学期")
@@ -329,11 +325,7 @@ def build_announcement(data, publisher=None, existing=None):
     else:
         publisher = publisher or {}
         publisher_id = publisher.get("id")
-        publisher_name = (
-            publisher.get("display_name")
-            or publisher.get("username")
-            or "系统"
-        )
+        publisher_name = publisher.get("display_name") or publisher.get("username") or "系统"
 
     return Announcement(
         aid=existing.id if existing else None,

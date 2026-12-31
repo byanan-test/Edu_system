@@ -20,8 +20,7 @@ from models.students import Student
 class StudentTab(BaseTab):
     """学生信息的增删改查界面。"""
 
-    def __init__(self, parent, student_dao, class_dao, major_dao, set_status,
-                 on_data_changed=None):
+    def __init__(self, parent, student_dao, class_dao, major_dao, set_status, on_data_changed=None):
         super().__init__(parent, set_status, on_data_changed)
         self.dao = student_dao
         self.class_dao = class_dao
@@ -62,75 +61,70 @@ class StudentTab(BaseTab):
         form.columnconfigure(1, weight=1)
         form.columnconfigure(3, weight=1)
 
-        ttk.Label(form, text="学号", style="Field.TLabel").grid(
-            row=0, column=0, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.student_no_var).grid(
-            row=0, column=1, padx=(0, 22), pady=9, sticky="ew")
+        ttk.Label(form, text="学号", style="Field.TLabel").grid(row=0, column=0, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.student_no_var).grid(row=0, column=1, padx=(0, 22), pady=9, sticky="ew")
 
-        ttk.Label(form, text="姓名", style="Field.TLabel").grid(
-            row=0, column=2, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.name_var).grid(
-            row=0, column=3, pady=9, sticky="ew")
+        ttk.Label(form, text="姓名", style="Field.TLabel").grid(row=0, column=2, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.name_var).grid(row=0, column=3, pady=9, sticky="ew")
 
-        ttk.Label(form, text="性别", style="Field.TLabel").grid(
-            row=1, column=0, padx=(0, 10), pady=9, sticky="e")
+        ttk.Label(form, text="性别", style="Field.TLabel").grid(row=1, column=0, padx=(0, 10), pady=9, sticky="e")
         ttk.Combobox(
-            form, textvariable=self.gender_var,
-            values=["男", "女", "其他"], state="readonly",
+            form,
+            textvariable=self.gender_var,
+            values=["男", "女", "其他"],
+            state="readonly",
         ).grid(row=1, column=1, padx=(0, 22), pady=9, sticky="ew")
 
-        ttk.Label(form, text="年龄", style="Field.TLabel").grid(
-            row=1, column=2, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.age_var).grid(
-            row=1, column=3, pady=9, sticky="ew")
+        ttk.Label(form, text="年龄", style="Field.TLabel").grid(row=1, column=2, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.age_var).grid(row=1, column=3, pady=9, sticky="ew")
 
-        ttk.Label(form, text="联系方式", style="Field.TLabel").grid(
-            row=2, column=0, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.phone_var).grid(
-            row=2, column=1, padx=(0, 22), pady=9, sticky="ew")
+        ttk.Label(form, text="联系方式", style="Field.TLabel").grid(row=2, column=0, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.phone_var).grid(row=2, column=1, padx=(0, 22), pady=9, sticky="ew")
 
-        ttk.Label(form, text="学籍状态", style="Field.TLabel").grid(
-            row=2, column=2, padx=(0, 10), pady=9, sticky="e")
+        ttk.Label(form, text="学籍状态", style="Field.TLabel").grid(row=2, column=2, padx=(0, 10), pady=9, sticky="e")
         ttk.Combobox(
-            form, textvariable=self.status_var,
-            values=["在读", "休学", "毕业", "退学"], state="readonly",
+            form,
+            textvariable=self.status_var,
+            values=["在读", "休学", "毕业", "退学"],
+            state="readonly",
         ).grid(row=2, column=3, pady=9, sticky="ew")
 
-        ttk.Label(form, text="所属班级", style="Field.TLabel").grid(
-            row=3, column=0, padx=(0, 10), pady=9, sticky="e")
-        self.class_combo = ttk.Combobox(
-            form, textvariable=self.class_var, state="readonly")
-        self.class_combo.grid(
-            row=3, column=1, padx=(0, 22), pady=9, sticky="ew")
+        ttk.Label(form, text="所属班级", style="Field.TLabel").grid(row=3, column=0, padx=(0, 10), pady=9, sticky="e")
+        self.class_combo = ttk.Combobox(form, textvariable=self.class_var, state="readonly")
+        self.class_combo.grid(row=3, column=1, padx=(0, 22), pady=9, sticky="ew")
         self.class_combo.bind("<<ComboboxSelected>>", self.on_class_selected)
 
-        ttk.Label(form, text="专业", style="Field.TLabel").grid(
-            row=3, column=2, padx=(0, 10), pady=9, sticky="e")
-        self.major_combo = ttk.Combobox(
-            form, textvariable=self.major_var, state="readonly")
+        ttk.Label(form, text="专业", style="Field.TLabel").grid(row=3, column=2, padx=(0, 10), pady=9, sticky="e")
+        self.major_combo = ttk.Combobox(form, textvariable=self.major_var, state="readonly")
         self.major_combo.grid(row=3, column=3, pady=9, sticky="ew")
 
-        ttk.Label(form, text="描述", style="Field.TLabel").grid(
-            row=4, column=0, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.description_var).grid(
-            row=4, column=1, columnspan=3, pady=9, sticky="ew")
+        ttk.Label(form, text="描述", style="Field.TLabel").grid(row=4, column=0, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.description_var).grid(row=4, column=1, columnspan=3, pady=9, sticky="ew")
 
         button_bar = ttk.Frame(form_card, style="Card.TFrame", padding=(18, 0, 18, 16))
         button_bar.pack(fill="x")
         ttk.Button(
-            button_bar, text="＋ 添加学生", style="Primary.TButton",
+            button_bar,
+            text="＋ 添加学生",
+            style="Primary.TButton",
             command=self.add_item,
         ).pack(side="left", padx=(0, 10))
         ttk.Button(
-            button_bar, text="保存修改", style="Success.TButton",
+            button_bar,
+            text="保存修改",
+            style="Success.TButton",
             command=self.update_item,
         ).pack(side="left", padx=(0, 10))
         ttk.Button(
-            button_bar, text="删除选中", style="Danger.TButton",
+            button_bar,
+            text="删除选中",
+            style="Danger.TButton",
             command=self.delete_item,
         ).pack(side="left", padx=(0, 10))
         ttk.Button(
-            button_bar, text="清空表单", style="Neutral.TButton",
+            button_bar,
+            text="清空表单",
+            style="Neutral.TButton",
             command=self.clear_form,
         ).pack(side="left")
 
@@ -139,8 +133,16 @@ class StudentTab(BaseTab):
         self.create_search_bar(table_card)
 
         columns = (
-            "id", "student_no", "name", "gender", "age", "phone",
-            "class_name", "major_name", "status", "description",
+            "id",
+            "student_no",
+            "name",
+            "gender",
+            "age",
+            "phone",
+            "class_name",
+            "major_name",
+            "status",
+            "description",
         )
         headings = {
             "id": ("编号", 70, "center", False),
@@ -161,8 +163,10 @@ class StudentTab(BaseTab):
         search_bar = tk.Frame(card.title_row, bg=COLOR_CARD)
         search_bar.pack(side="right")
         tk.Label(
-            search_bar, text="学号 / 姓名 / 电话 / 班级",
-            bg=COLOR_CARD, fg=COLOR_MUTED,
+            search_bar,
+            text="学号 / 姓名 / 电话 / 班级",
+            bg=COLOR_CARD,
+            fg=COLOR_MUTED,
             font=("Microsoft YaHei UI", 9),
         ).pack(side="left", padx=(0, 7))
 
@@ -170,11 +174,15 @@ class StudentTab(BaseTab):
         entry.pack(side="left", padx=(0, 8))
         entry.bind("<Return>", lambda _event: self.search_items())
         ttk.Button(
-            search_bar, text="查询", style="Primary.TButton",
+            search_bar,
+            text="查询",
+            style="Primary.TButton",
             command=self.search_items,
         ).pack(side="left", padx=(0, 8))
         ttk.Button(
-            search_bar, text="全部", style="Neutral.TButton",
+            search_bar,
+            text="全部",
+            style="Neutral.TButton",
             command=self.refresh_table,
         ).pack(side="left")
 
@@ -190,9 +198,7 @@ class StudentTab(BaseTab):
             self.show_error("班级读取失败", database_error_message(exc))
             self.classes = []
 
-        self.class_label_to_id = {
-            self.class_label(item): item.cid for item in self.classes
-        }
+        self.class_label_to_id = {self.class_label(item): item.cid for item in self.classes}
         labels = list(self.class_label_to_id.keys())
         self.class_combo["values"] = labels
 
@@ -223,9 +229,7 @@ class StudentTab(BaseTab):
             self.show_error("专业读取失败", database_error_message(exc))
             self.majors = []
 
-        self.major_label_to_id = {
-            self.major_label(item): item.mid for item in self.majors
-        }
+        self.major_label_to_id = {self.major_label(item): item.mid for item in self.majors}
         labels = list(self.major_label_to_id.keys())
         self.major_combo["values"] = labels
 

@@ -77,11 +77,7 @@ class TranscriptDAO:
 
         for row in rows:
             credit = float(row["credit"] or 0)
-            final_score = (
-                float(row["final_score"])
-                if row["final_score"] is not None
-                else None
-            )
+            final_score = float(row["final_score"]) if row["final_score"] is not None else None
             status = row["status"]
             gpa = self.score_to_gpa(final_score)
 
@@ -95,36 +91,24 @@ class TranscriptDAO:
                         passed_courses += 1
                         earned_credits += credit
 
-            records.append({
-                "id": row["id"],
-                "semester": row["semester"],
-                "course_no": row["course_no"],
-                "course_name": row["course_name"],
-                "credit": credit,
-                "course_type": row["course_type"],
-                "usual_score": (
-                    float(row["usual_score"])
-                    if row["usual_score"] is not None
-                    else None
-                ),
-                "exam_score": (
-                    float(row["exam_score"])
-                    if row["exam_score"] is not None
-                    else None
-                ),
-                "final_score": final_score,
-                "gpa": gpa,
-                "status": status,
-            })
+            records.append(
+                {
+                    "id": row["id"],
+                    "semester": row["semester"],
+                    "course_no": row["course_no"],
+                    "course_name": row["course_name"],
+                    "credit": credit,
+                    "course_type": row["course_type"],
+                    "usual_score": (float(row["usual_score"]) if row["usual_score"] is not None else None),
+                    "exam_score": (float(row["exam_score"]) if row["exam_score"] is not None else None),
+                    "final_score": final_score,
+                    "gpa": gpa,
+                    "status": status,
+                }
+            )
 
-        average_score = (
-            round(sum(scored_list) / len(scored_list), 2)
-            if scored_list
-            else None
-        )
-        average_gpa = (
-            round(gpa_points / gpa_credits, 2) if gpa_credits else None
-        )
+        average_score = round(sum(scored_list) / len(scored_list), 2) if scored_list else None
+        average_gpa = round(gpa_points / gpa_credits, 2) if gpa_credits else None
 
         return {
             "student": {

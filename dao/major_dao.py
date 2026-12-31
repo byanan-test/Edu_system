@@ -12,7 +12,10 @@ class MajorDAO(PagedQueryMixin):
         FROM majors
     """
     KEYWORD_COLUMNS = (
-        "major_code", "major_name", "department", "description",
+        "major_code",
+        "major_name",
+        "department",
+        "description",
     )
     SORT_COLUMNS = {
         "id": "id",
@@ -35,12 +38,15 @@ class MajorDAO(PagedQueryMixin):
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                cursor.execute(sql, (
-                    major.major_code,
-                    major.major_name,
-                    major.department,
-                    major.description,
-                ))
+                cursor.execute(
+                    sql,
+                    (
+                        major.major_code,
+                        major.major_name,
+                        major.department,
+                        major.description,
+                    ),
+                )
                 major.mid = cursor.lastrowid
             connection.commit()
             return major.mid
@@ -63,13 +69,16 @@ class MajorDAO(PagedQueryMixin):
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                row_count = cursor.execute(sql, (
-                    major.major_code,
-                    major.major_name,
-                    major.department,
-                    major.description,
-                    major.mid,
-                ))
+                row_count = cursor.execute(
+                    sql,
+                    (
+                        major.major_code,
+                        major.major_name,
+                        major.department,
+                        major.description,
+                        major.mid,
+                    ),
+                )
             connection.commit()
             return row_count
         except Exception:

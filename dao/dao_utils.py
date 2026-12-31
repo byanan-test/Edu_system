@@ -19,8 +19,7 @@ class PagedQueryMixin:
     DEFAULT_SORT = "id"
     DEFAULT_ORDER = "DESC"
 
-    def query(self, keyword=None, filters=None, sort=None, order=None,
-              page=1, page_size=10, extra_conditions=None):
+    def query(self, keyword=None, filters=None, sort=None, order=None, page=1, page_size=10, extra_conditions=None):
         """按条件查询并返回 {items, total, page, page_size}。"""
         keyword = (keyword or "").strip()
         filters = filters or {}
@@ -30,9 +29,7 @@ class PagedQueryMixin:
 
         if keyword and self.KEYWORD_COLUMNS:
             like_value = f"%{keyword}%"
-            keyword_sql = " OR ".join(
-                f"{column} LIKE %s" for column in self.KEYWORD_COLUMNS
-            )
+            keyword_sql = " OR ".join(f"{column} LIKE %s" for column in self.KEYWORD_COLUMNS)
             where_parts.append(f"({keyword_sql})")
             params.extend([like_value] * len(self.KEYWORD_COLUMNS))
 
@@ -50,9 +47,7 @@ class PagedQueryMixin:
                 where_parts.append(condition)
                 params.extend(condition_params or [])
 
-        where_sql = (
-            " WHERE " + " AND ".join(where_parts) if where_parts else ""
-        )
+        where_sql = " WHERE " + " AND ".join(where_parts) if where_parts else ""
 
         sort_sql = self.SORT_COLUMNS.get(sort, self.DEFAULT_SORT)
         direction = "ASC" if (order or self.DEFAULT_ORDER).lower() == "asc" else "DESC"
@@ -70,11 +65,7 @@ class PagedQueryMixin:
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                count_sql = (
-                    "SELECT COUNT(*) AS total FROM ("
-                    f"{self.SELECT_SQL}{where_sql}"
-                    ") AS count_table"
-                )
+                count_sql = f"SELECT COUNT(*) AS total FROM ({self.SELECT_SQL}{where_sql}) AS count_table"
                 cursor.execute(count_sql, tuple(params))
                 total = int(cursor.fetchone()["total"])
 

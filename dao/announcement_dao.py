@@ -52,14 +52,17 @@ class AnnouncementDAO(PagedQueryMixin):
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                cursor.execute(sql, (
-                    announcement.title,
-                    announcement.content,
-                    announcement.target_role,
-                    announcement.pinned,
-                    announcement.publisher_id,
-                    announcement.publisher_name,
-                ))
+                cursor.execute(
+                    sql,
+                    (
+                        announcement.title,
+                        announcement.content,
+                        announcement.target_role,
+                        announcement.pinned,
+                        announcement.publisher_id,
+                        announcement.publisher_name,
+                    ),
+                )
                 announcement.id = cursor.lastrowid
             connection.commit()
             return announcement.id
@@ -78,13 +81,16 @@ class AnnouncementDAO(PagedQueryMixin):
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                row_count = cursor.execute(sql, (
-                    announcement.title,
-                    announcement.content,
-                    announcement.target_role,
-                    announcement.pinned,
-                    announcement.id,
-                ))
+                row_count = cursor.execute(
+                    sql,
+                    (
+                        announcement.title,
+                        announcement.content,
+                        announcement.target_role,
+                        announcement.pinned,
+                        announcement.id,
+                    ),
+                )
             connection.commit()
             return row_count
         except Exception:

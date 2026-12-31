@@ -128,20 +128,10 @@ class StatsDAO:
         pass_count = int(row["pass_count"] or 0)
         return {
             "scored_count": scored_count,
-            "avg_final": (
-                round(float(row["avg_final"]), 2)
-                if row["avg_final"] is not None
-                else None
-            ),
-            "max_final": (
-                float(row["max_final"]) if row["max_final"] is not None else None
-            ),
-            "min_final": (
-                float(row["min_final"]) if row["min_final"] is not None else None
-            ),
-            "pass_rate": (
-                round(pass_count / scored_count * 100, 1) if scored_count else 0.0
-            ),
+            "avg_final": (round(float(row["avg_final"]), 2) if row["avg_final"] is not None else None),
+            "max_final": (float(row["max_final"]) if row["max_final"] is not None else None),
+            "min_final": (float(row["min_final"]) if row["min_final"] is not None else None),
+            "pass_rate": (round(pass_count / scored_count * 100, 1) if scored_count else 0.0),
         }
 
     @staticmethod
@@ -189,20 +179,14 @@ class StatsDAO:
         for row in rows:
             scored_count = int(row["scored_count"] or 0)
             pass_count = int(row["pass_count"] or 0)
-            trend.append({
-                "semester": row["semester"],
-                "count": int(row["total"]),
-                "avg_final": (
-                    round(float(row["avg_final"]), 2)
-                    if row["avg_final"] is not None
-                    else None
-                ),
-                "pass_rate": (
-                    round(pass_count / scored_count * 100, 1)
-                    if scored_count
-                    else 0.0
-                ),
-            })
+            trend.append(
+                {
+                    "semester": row["semester"],
+                    "count": int(row["total"]),
+                    "avg_final": (round(float(row["avg_final"]), 2) if row["avg_final"] is not None else None),
+                    "pass_rate": (round(pass_count / scored_count * 100, 1) if scored_count else 0.0),
+                }
+            )
         return trend
 
     @staticmethod
@@ -210,7 +194,4 @@ class StatsDAO:
         """执行分组统计并把结果转换为前端易用的字典列表。"""
         cursor.execute(sql)
         rows = cursor.fetchall()
-        return [
-            {key_name: row["label"], "count": int(row["total"])}
-            for row in rows
-        ]
+        return [{key_name: row["label"], "count": int(row["total"])} for row in rows]

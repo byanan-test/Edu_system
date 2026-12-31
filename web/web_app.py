@@ -127,10 +127,7 @@ def get_teacher_class_ids(db, current_user):
 def cleanup_sessions(now=None):
     """清理已过期的会话。"""
     now = time.time() if now is None else now
-    expired_keys = [
-        key for key, session in SESSIONS.items()
-        if session.get("expires_at", 0) <= now
-    ]
+    expired_keys = [key for key, session in SESSIONS.items() if session.get("expires_at", 0) <= now]
     for key in expired_keys:
         SESSIONS.pop(key, None)
 
@@ -147,8 +144,13 @@ def get_model_id(model):
 def describe_model(model):
     """生成用于审计日志的实体简要描述。"""
     for attr in (
-        "name", "course_name", "class_name", "major_name",
-        "username", "teacher_no", "course_no",
+        "name",
+        "course_name",
+        "class_name",
+        "major_name",
+        "username",
+        "teacher_no",
+        "course_no",
     ):
         value = getattr(model, attr, None)
         if value:
@@ -220,9 +222,7 @@ def validate_enrollment_course(db, student_id, course_id):
         raise ValueError("学生或课程不存在，请刷新后重试。")
 
     if row["student_status"] != "在读":
-        raise ValueError(
-            f"只有“在读”状态的学生才能选课，该学生当前状态为“{row['student_status']}”。"
-        )
+        raise ValueError(f"只有“在读”状态的学生才能选课，该学生当前状态为“{row['student_status']}”。")
 
     if row["student_major_id"] is None:
         raise ValueError("该学生尚未设置专业，请先在学生管理中选择专业。")
@@ -315,16 +315,23 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         session["expires_at"] = now + SESSION_TTL
         return token, session
 
-    def audit(self, db, current_user, action, resource="", resource_id=None,
-              detail="", status="success", username=None, role=None):
+    def audit(
+        self,
+        db,
+        current_user,
+        action,
+        resource="",
+        resource_id=None,
+        detail="",
+        status="success",
+        username=None,
+        role=None,
+    ):
         """写入操作审计日志；日志写入失败不影响主业务流程。"""
         user = current_user or {}
         entry = AuditLog(
             user_id=user.get("id"),
-            username=(
-                username if username is not None
-                else (user.get("username") or "")
-            ),
+            username=(username if username is not None else (user.get("username") or "")),
             role=role if role is not None else (user.get("role") or ""),
             action=action,
             resource=resource,
@@ -342,15 +349,11 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         """根据请求数据构建用户实体；编辑时密码留空表示不修改。"""
         username = require_text(data, "username", "登录账号")
         display_name = clean_text(data.get("display_name")) or username
-        role = clean_text(data.get("role")) or (
-            existing.role if existing else "teacher"
-        )
+        role = clean_text(data.get("role")) or (existing.role if existing else "teacher")
         if role not in User.ROLES:
             raise ValueError("角色只能是管理员、教师或学生。")
 
-        status = clean_text(data.get("status")) or (
-            existing.status if existing else "active"
-        )
+        status = clean_text(data.get("status")) or (existing.status if existing else "active")
         if status not in User.STATUSES:
             raise ValueError("账号状态只能是启用或停用。")
 
@@ -414,9 +417,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
     def handle_users(self, db, method, parts, query, current_user, current_token):
         """用户管理接口：仅管理员可调用。"""
         dao = UserDAO(db)
-        resource_id = (
-            parse_int(parts[2], "用户编号") if len(parts) >= 3 else None
-        )
+        resource_id = parse_int(parts[2], "用户编号") if len(parts) >= 3 else None
 
         if method == "GET":
             role_filter = query.get("role", [""])[0].strip()
@@ -434,12 +435,15 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 page=query.get("page", ["1"])[0],
                 page_size=query.get("page_size", ["10"])[0],
             )
-            self.send_json(200, {
-                "items": [user_to_dict(item) for item in result["items"]],
-                "total": result["total"],
-                "page": result["page"],
-                "page_size": result["page_size"],
-            })
+            self.send_json(
+                200,
+                {
+                    "items": [user_to_dict(item) for item in result["items"]],
+                    "total": result["total"],
+                    "page": result["page"],
+                    "page_size": result["page_size"],
+                },
+            )
             return
 
         if method == "POST" and resource_id is None:
@@ -450,22 +454,24 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             dao.add(user)
             created = dao.get_by_id(user.uid)
             self.audit(
-                db, current_user, "create", "users", user.uid,
+                db,
+                current_user,
+                "create",
+                "users",
+                user.uid,
                 f"创建账号 {user.username}（{user.role_label}）",
             )
-            self.send_json(201, {
-                "success": True,
-                "id": user.uid,
-                "user": user_to_dict(created or user),
-            })
+            self.send_json(
+                201,
+                {
+                    "success": True,
+                    "id": user.uid,
+                    "user": user_to_dict(created or user),
+                },
+            )
             return
 
-        if (
-            method == "POST"
-            and resource_id is not None
-            and len(parts) >= 4
-            and parts[3] == "reset-password"
-        ):
+        if method == "POST" and resource_id is not None and len(parts) >= 4 and parts[3] == "reset-password":
             existing = dao.get_by_id(resource_id)
             if existing is None:
                 self.send_json(404, {"error": "用户不存在或已被删除。"})
@@ -474,13 +480,14 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             new_password = validate_password(clean_text(data.get("password")))
             dao.update_password(resource_id, hash_password(new_password))
             for key, session in list(SESSIONS.items()):
-                if (
-                    key != current_token
-                    and session.get("user", {}).get("id") == resource_id
-                ):
+                if key != current_token and session.get("user", {}).get("id") == resource_id:
                     SESSIONS.pop(key, None)
             self.audit(
-                db, current_user, "reset_password", "users", resource_id,
+                db,
+                current_user,
+                "reset_password",
+                "users",
+                resource_id,
                 f"重置账号 {existing.username} 的密码",
             )
             self.send_json(200, {"success": True, "rows": 1})
@@ -511,24 +518,28 @@ class WebRequestHandler(BaseHTTPRequestHandler):
 
             if user.status == "disabled":
                 for key, session in list(SESSIONS.items()):
-                    if (
-                        key != current_token
-                        and session.get("user", {}).get("id") == user.uid
-                    ):
+                    if key != current_token and session.get("user", {}).get("id") == user.uid:
                         SESSIONS.pop(key, None)
             else:
                 for session in SESSIONS.values():
                     if session.get("user", {}).get("id") == user.uid:
                         session["user"] = user_to_dict(refreshed)
             self.audit(
-                db, current_user, "update", "users", user.uid,
+                db,
+                current_user,
+                "update",
+                "users",
+                user.uid,
                 f"修改账号 {user.username}（{user.role_label}·{user.status_label}）",
             )
-            self.send_json(200, {
-                "success": True,
-                "rows": 1,
-                "user": user_to_dict(refreshed),
-            })
+            self.send_json(
+                200,
+                {
+                    "success": True,
+                    "rows": 1,
+                    "user": user_to_dict(refreshed),
+                },
+            )
             return
 
         if method == "DELETE" and resource_id is not None:
@@ -538,17 +549,18 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 return
             if existing.uid == current_user["id"]:
                 raise ValueError("不能删除当前正在登录的账号。")
-            if (
-                existing.role == "admin"
-                and dao.count_admins(exclude_id=existing.uid) == 0
-            ):
+            if existing.role == "admin" and dao.count_admins(exclude_id=existing.uid) == 0:
                 raise ValueError("系统至少需要保留一个管理员账号。")
             dao.delete_by_id(resource_id)
             for key, session in list(SESSIONS.items()):
                 if session.get("user", {}).get("id") == resource_id:
                     SESSIONS.pop(key, None)
             self.audit(
-                db, current_user, "delete", "users", resource_id,
+                db,
+                current_user,
+                "delete",
+                "users",
+                resource_id,
                 f"删除账号 {existing.username}",
             )
             self.send_json(200, {"success": True, "rows": 1})
@@ -556,8 +568,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
 
         self.send_json(405, {"error": "不支持的请求方式。"})
 
-    def handle_teacher_classes(self, db, method, teacher_id, data=None,
-                               current_user=None):
+    def handle_teacher_classes(self, db, method, teacher_id, data=None, current_user=None):
         """查询或全量覆盖教师授权班级。"""
         dao = TeacherDAO(db)
         if dao.get_by_id(teacher_id) is None:
@@ -582,7 +593,11 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 class_ids.append(class_id)
             saved = dao.set_class_ids(teacher_id, class_ids)
             self.audit(
-                db, current_user, "assign_classes", "teachers", teacher_id,
+                db,
+                current_user,
+                "assign_classes",
+                "teachers",
+                teacher_id,
                 f"更新教师班级授权：{len(saved)} 个班级",
             )
             self.send_json(200, {"success": True, "class_ids": saved})
@@ -594,9 +609,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         """教学公告：所有登录用户可读，管理员可发布、修改和删除。"""
         dao = AnnouncementDAO(db)
         role = current_user.get("role")
-        resource_id = (
-            parse_int(parts[2], "公告编号") if len(parts) >= 3 else None
-        )
+        resource_id = parse_int(parts[2], "公告编号") if len(parts) >= 3 else None
 
         if method == "GET":
             filters = {}
@@ -607,14 +620,9 @@ class WebRequestHandler(BaseHTTPRequestHandler):
 
             extra_conditions = None
             if role != "admin":
-                visible = (
-                    ("all", "student") if role == "student"
-                    else ("all", "teacher")
-                )
+                visible = ("all", "student") if role == "student" else ("all", "teacher")
                 placeholders = ", ".join(["%s"] * len(visible))
-                extra_conditions = [
-                    (f"a.target_role IN ({placeholders})", list(visible))
-                ]
+                extra_conditions = [(f"a.target_role IN ({placeholders})", list(visible))]
 
             result = dao.query(
                 keyword=query.get("keyword", [""])[0].strip(),
@@ -625,14 +633,15 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 page_size=query.get("page_size", ["10"])[0],
                 extra_conditions=extra_conditions,
             )
-            self.send_json(200, {
-                "items": [
-                    announcement_to_dict(item) for item in result["items"]
-                ],
-                "total": result["total"],
-                "page": result["page"],
-                "page_size": result["page_size"],
-            })
+            self.send_json(
+                200,
+                {
+                    "items": [announcement_to_dict(item) for item in result["items"]],
+                    "total": result["total"],
+                    "page": result["page"],
+                    "page_size": result["page_size"],
+                },
+            )
             return
 
         if role != "admin":
@@ -644,14 +653,21 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             announcement = build_announcement(data, current_user)
             dao.add(announcement)
             self.audit(
-                db, current_user, "create", "announcements", announcement.id,
+                db,
+                current_user,
+                "create",
+                "announcements",
+                announcement.id,
                 f"发布公告：{announcement.title}",
             )
-            self.send_json(201, {
-                "success": True,
-                "id": announcement.id,
-                "announcement": announcement_to_dict(announcement),
-            })
+            self.send_json(
+                201,
+                {
+                    "success": True,
+                    "id": announcement.id,
+                    "announcement": announcement_to_dict(announcement),
+                },
+            )
             return
 
         if method == "PUT" and resource_id is not None:
@@ -660,15 +676,17 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 self.send_json(404, {"error": "公告不存在或已被删除。"})
                 return
             data = self.read_json()
-            announcement = build_announcement(
-                data, current_user, existing=existing
-            )
+            announcement = build_announcement(data, current_user, existing=existing)
             row_count = dao.update(announcement)
             if row_count == 0:
                 self.send_json(404, {"error": "公告不存在或已被删除。"})
                 return
             self.audit(
-                db, current_user, "update", "announcements", resource_id,
+                db,
+                current_user,
+                "update",
+                "announcements",
+                resource_id,
                 f"修改公告：{announcement.title}",
             )
             self.send_json(200, {"success": True, "rows": row_count})
@@ -681,7 +699,11 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 return
             dao.delete_by_id(resource_id)
             self.audit(
-                db, current_user, "delete", "announcements", resource_id,
+                db,
+                current_user,
+                "delete",
+                "announcements",
+                resource_id,
                 f"删除公告：{existing.title}",
             )
             self.send_json(200, {"success": True, "rows": 1})
@@ -721,12 +743,15 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             page=query.get("page", ["1"])[0],
             page_size=query.get("page_size", ["10"])[0],
         )
-        self.send_json(200, {
-            "items": [audit_to_dict(item) for item in result["items"]],
-            "total": result["total"],
-            "page": result["page"],
-            "page_size": result["page_size"],
-        })
+        self.send_json(
+            200,
+            {
+                "items": [audit_to_dict(item) for item in result["items"]],
+                "total": result["total"],
+                "page": result["page"],
+                "page_size": result["page_size"],
+            },
+        )
 
     def handle_audit_export(self, db, query, current_user=None):
         """按当前筛选条件导出全部操作日志为 CSV。"""
@@ -746,13 +771,16 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         )
         headers, rows = build_audit_export_rows(result["items"])
         self.audit(
-            db, current_user, "export", "audit_logs", None,
+            db,
+            current_user,
+            "export",
+            "audit_logs",
+            None,
             f"导出操作日志共 {len(rows)} 条",
         )
         self.send_csv("audit_logs.csv", headers, rows)
 
-    def handle_export(self, db, resource, query, extra_conditions=None,
-                      current_user=None):
+    def handle_export(self, db, resource, query, extra_conditions=None, current_user=None):
         """把指定模块的数据按当前筛选条件导出为 CSV。"""
         dao = RESOURCE_DAO[resource](db)
         result = dao.query(
@@ -766,7 +794,11 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         )
         headers, rows = build_export_rows(resource, result["items"])
         self.audit(
-            db, current_user, "export", resource, None,
+            db,
+            current_user,
+            "export",
+            resource,
+            None,
             f"导出 {RESOURCE_LABELS.get(resource, resource)} 共 {len(rows)} 条",
         )
         self.send_csv(f"{resource}.csv", headers, rows)
@@ -834,10 +866,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     )
                 else:
                     payload = build_course_import_payload(row, major_map)
-                    summary = (
-                        f"{payload.get('course_name', '')}（"
-                        f"{payload.get('course_no', '')}）"
-                    )
+                    summary = f"{payload.get('course_name', '')}（{payload.get('course_no', '')}）"
 
                 if dry_run:
                     code = payload.get(code_field)
@@ -852,25 +881,31 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     dao.add(model)
                 success_count += 1
                 if dry_run:
-                    preview_rows.append({
-                        "row": row_number,
-                        "ok": True,
-                        "summary": summary,
-                        "error": "",
-                    })
+                    preview_rows.append(
+                        {
+                            "row": row_number,
+                            "ok": True,
+                            "summary": summary,
+                            "error": "",
+                        }
+                    )
             except Exception as exc:
                 message = friendly_db_error(exc)
-                errors.append({
-                    "row": row_number,
-                    "error": message,
-                })
-                if dry_run:
-                    preview_rows.append({
+                errors.append(
+                    {
                         "row": row_number,
-                        "ok": False,
-                        "summary": "",
                         "error": message,
-                    })
+                    }
+                )
+                if dry_run:
+                    preview_rows.append(
+                        {
+                            "row": row_number,
+                            "ok": False,
+                            "summary": "",
+                            "error": message,
+                        }
+                    )
 
         result = {
             "success_count": success_count,
@@ -896,12 +931,15 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             self.send_static_file("app.js", "application/javascript; charset=utf-8")
             return
         if path == "/api/config":
-            self.send_json(200, {
-                "host": DB_CONFIG["host"],
-                "port": DB_CONFIG["port"],
-                "user": DB_CONFIG["user"],
-                "database": DB_NAME,
-            })
+            self.send_json(
+                200,
+                {
+                    "host": DB_CONFIG["host"],
+                    "port": DB_CONFIG["port"],
+                    "user": DB_CONFIG["user"],
+                    "database": DB_NAME,
+                },
+            )
             return
 
         if path.startswith("/api/"):
@@ -939,10 +977,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             # 登录不需要已有会话；数据库连接密码与应用账号密码分开校验。
             if method == "POST" and path == "/api/login":
                 data = self.read_json()
-                db_password = (
-                    clean_text(data.get("db_password"))
-                    or DB_CONFIG.get("password")
-                )
+                db_password = clean_text(data.get("db_password")) or DB_CONFIG.get("password")
                 username = clean_text(data.get("username"))
                 password = clean_text(data.get("password"))
                 if not db_password:
@@ -955,9 +990,12 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 rate_key = login_rate_key(ip, username)
                 retry_after = LOGIN_LIMITER.retry_after(rate_key)
                 if retry_after > 0:
-                    self.send_json(429, {
-                        "error": f"登录失败次数过多，请 {retry_after} 秒后重试。",
-                    })
+                    self.send_json(
+                        429,
+                        {
+                            "error": f"登录失败次数过多，请 {retry_after} 秒后重试。",
+                        },
+                    )
                     return
 
                 config = dict(DB_CONFIG)
@@ -970,24 +1008,26 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 user = user_dao.get_by_username(username)
                 if user is None or not verify_password(password, user.password_hash):
                     locked = LOGIN_LIMITER.record_failure(rate_key)
-                    hint = (
-                        f"，已临时锁定 {locked} 秒" if locked
-                        else ""
-                    )
+                    hint = f"，已临时锁定 {locked} 秒" if locked else ""
                     self.audit(
-                        db, None, "login_failed", "users",
+                        db,
+                        None,
+                        "login_failed",
+                        "users",
                         user.uid if user else None,
                         f"账号或密码错误{hint}",
                         status="failed",
                         username=username,
                         role=user.role if user else "",
                     )
-                    raise ValueError(
-                        f"登录账号或密码错误{hint}。默认管理员账号为 admin，初始密码为 admin123。"
-                    )
+                    raise ValueError(f"登录账号或密码错误{hint}。默认管理员账号为 admin，初始密码为 admin123。")
                 if user.status != "active":
                     self.audit(
-                        db, None, "login_failed", "users", user.uid,
+                        db,
+                        None,
+                        "login_failed",
+                        "users",
+                        user.uid,
                         "账号已停用，拒绝登录",
                         status="failed",
                         username=username,
@@ -1007,15 +1047,22 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     "expires_at": time.time() + SESSION_TTL,
                 }
                 self.audit(
-                    db, user_to_dict(user), "login", "users", user.uid,
+                    db,
+                    user_to_dict(user),
+                    "login",
+                    "users",
+                    user.uid,
                     f"登录成功（IP：{ip}）",
                 )
-                self.send_json(200, {
-                    "token": token,
-                    "database": DB_NAME,
-                    "tables": tables,
-                    "user": user_to_dict(user),
-                })
+                self.send_json(
+                    200,
+                    {
+                        "token": token,
+                        "database": DB_NAME,
+                        "tables": tables,
+                        "user": user_to_dict(user),
+                    },
+                )
                 return
 
             token, session = self.get_session()
@@ -1029,7 +1076,11 @@ class WebRequestHandler(BaseHTTPRequestHandler):
 
             if method == "POST" and path == "/api/logout":
                 self.audit(
-                    db, current_user, "logout", "users", current_user.get("id"),
+                    db,
+                    current_user,
+                    "logout",
+                    "users",
+                    current_user.get("id"),
                     "退出登录",
                 )
                 SESSIONS.pop(token, None)
@@ -1055,22 +1106,21 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     raise ValueError("新密码不能与原密码相同。")
                 user_dao.update_password(db_user.uid, hash_password(new_password))
                 for key, session in list(SESSIONS.items()):
-                    if (
-                        key != token
-                        and session.get("user", {}).get("id") == db_user.uid
-                    ):
+                    if key != token and session.get("user", {}).get("id") == db_user.uid:
                         SESSIONS.pop(key, None)
                 self.audit(
-                    db, current_user, "password", "users", db_user.uid,
+                    db,
+                    current_user,
+                    "password",
+                    "users",
+                    db_user.uid,
                     "修改本人密码",
                 )
                 self.send_json(200, {"success": True})
                 return
 
             if len(parts) >= 2 and parts[1] == "announcements":
-                self.handle_announcements(
-                    db, method, parts, query, current_user
-                )
+                self.handle_announcements(db, method, parts, query, current_user)
                 return
 
             if role == "student":
@@ -1095,10 +1145,13 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                         page="1",
                         page_size="0",
                     )
-                    self.send_json(200, {
-                        "items": [serialize(item) for item in result["items"]],
-                        "total": result["total"],
-                    })
+                    self.send_json(
+                        200,
+                        {
+                            "items": [serialize(item) for item in result["items"]],
+                            "total": result["total"],
+                        },
+                    )
                     return
 
                 if method == "GET" and path == "/api/my/transcript":
@@ -1122,7 +1175,11 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                         return
                     headers, rows = build_transcript_export(transcript)
                     self.audit(
-                        db, current_user, "export", "transcripts", student_id,
+                        db,
+                        current_user,
+                        "export",
+                        "transcripts",
+                        student_id,
                         f"导出本人成绩单：{transcript['student']['name']}",
                     )
                     self.send_csv("my_transcript.csv", headers, rows)
@@ -1141,9 +1198,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     if student is None:
                         self.send_json(404, {"error": "绑定的学生档案不存在，请联系管理员。"})
                         return
-                    window = evaluate_window(
-                        SettingsDAO(db).get_window_settings()
-                    )
+                    window = evaluate_window(SettingsDAO(db).get_window_settings())
                     courses = CourseDAO(db).list_available_for_student(student_id)
                     enrollments = EnrollmentDAO(db).query(
                         filters={
@@ -1153,29 +1208,24 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                         page="1",
                         page_size="0",
                     )
-                    enrolled_map = {
-                        item.course_id: item
-                        for item in enrollments["items"]
-                        if item.status != "已退课"
-                    }
+                    enrolled_map = {item.course_id: item for item in enrollments["items"] if item.status != "已退课"}
                     items = []
                     for course in courses:
                         data = serialize(course)
                         enrollment = enrolled_map.get(course.cid)
                         data["enrolled"] = enrollment is not None
-                        data["enrollment_id"] = (
-                            enrollment.eid if enrollment else None
-                        )
-                        data["enrollment_status"] = (
-                            enrollment.status if enrollment else None
-                        )
+                        data["enrollment_id"] = enrollment.eid if enrollment else None
+                        data["enrollment_status"] = enrollment.status if enrollment else None
                         items.append(data)
-                    self.send_json(200, {
-                        "items": items,
-                        "total": len(items),
-                        "window": window,
-                        "student_status": student.status,
-                    })
+                    self.send_json(
+                        200,
+                        {
+                            "items": items,
+                            "total": len(items),
+                            "window": window,
+                            "student_status": student.status,
+                        },
+                    )
                     return
 
                 if method == "POST" and path == "/api/my/enrollments":
@@ -1183,9 +1233,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                         self.send_json(403, {"error": "当前学生账号未绑定学生档案，请联系管理员。"})
                         return
                     data = self.read_json()
-                    window = evaluate_window(
-                        SettingsDAO(db).get_window_settings()
-                    )
+                    window = evaluate_window(SettingsDAO(db).get_window_settings())
                     if not window["open"]:
                         raise ValueError(window["message"])
                     course_id = parse_int(data.get("course_id"), "课程")
@@ -1199,9 +1247,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     validate_enrollment_course(db, student_id, course_id)
 
                     dao = EnrollmentDAO(db)
-                    existing = dao.get_by_student_course_semester(
-                        student_id, course_id, window["semester"]
-                    )
+                    existing = dao.get_by_student_course_semester(student_id, course_id, window["semester"])
                     if existing is not None and existing.status != "已退课":
                         raise ValueError("本学期已经选过该课程，不能重复选课。")
                     if existing is not None:
@@ -1222,28 +1268,29 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                         enrollment_id = enrollment.eid
 
                     self.audit(
-                        db, current_user, "create", "enrollments", enrollment_id,
+                        db,
+                        current_user,
+                        "create",
+                        "enrollments",
+                        enrollment_id,
                         f"学生自助选课：{course.course_name}（{window['semester']}）",
                     )
-                    self.send_json(201, {
-                        "success": True,
-                        "id": enrollment_id,
-                        "semester": window["semester"],
-                    })
+                    self.send_json(
+                        201,
+                        {
+                            "success": True,
+                            "id": enrollment_id,
+                            "semester": window["semester"],
+                        },
+                    )
                     return
 
-                if (
-                    method == "DELETE"
-                    and len(parts) >= 4
-                    and parts[2] == "enrollments"
-                ):
+                if method == "DELETE" and len(parts) >= 4 and parts[2] == "enrollments":
                     if not student_id:
                         self.send_json(403, {"error": "当前学生账号未绑定学生档案，请联系管理员。"})
                         return
                     enrollment_id = parse_int(parts[3], "选课记录编号")
-                    window = evaluate_window(
-                        SettingsDAO(db).get_window_settings()
-                    )
+                    window = evaluate_window(SettingsDAO(db).get_window_settings())
                     if not window["open"]:
                         raise ValueError(window["message"])
                     dao = EnrollmentDAO(db)
@@ -1262,15 +1309,22 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     dao.delete_by_id(enrollment_id)
                     course_label = existing.course_name or f"编号 {existing.course_id}"
                     self.audit(
-                        db, current_user, "delete", "enrollments", enrollment_id,
+                        db,
+                        current_user,
+                        "delete",
+                        "enrollments",
+                        enrollment_id,
                         f"学生自助退课：{course_label}（{existing.semester}）",
                     )
                     self.send_json(200, {"success": True, "rows": 1})
                     return
 
-                self.send_json(403, {
-                    "error": "学生账号只能访问本人信息、选课和成绩接口。",
-                })
+                self.send_json(
+                    403,
+                    {
+                        "error": "学生账号只能访问本人信息、选课和成绩接口。",
+                    },
+                )
                 return
 
             if method == "POST" and path == "/api/mock/seed":
@@ -1279,7 +1333,11 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     return
                 result = seed_mock_data(db, count=100)
                 self.audit(
-                    db, current_user, "seed", "students", None,
+                    db,
+                    current_user,
+                    "seed",
+                    "students",
+                    None,
                     "生成模拟数据：新增学生 "
                     f"{result.get('students_created', 0)} 名、"
                     f"选课 {result.get('enrollments_created', 0)} 条",
@@ -1291,9 +1349,7 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 if role != "admin":
                     self.send_json(403, {"error": "只有管理员可以管理用户账号。"})
                     return
-                self.handle_users(
-                    db, method, parts, query, current_user, token
-                )
+                self.handle_users(db, method, parts, query, current_user, token)
                 return
 
             if len(parts) >= 2 and parts[1] == "audit-logs":
@@ -1315,25 +1371,35 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     return
                 if method == "GET":
                     settings = SettingsDAO(db).get_window_settings()
-                    self.send_json(200, {
-                        "settings": settings,
-                        "window": evaluate_window(settings),
-                    })
+                    self.send_json(
+                        200,
+                        {
+                            "settings": settings,
+                            "window": evaluate_window(settings),
+                        },
+                    )
                     return
                 if method == "PUT":
                     data = self.read_json()
                     settings = SettingsDAO(db).set_window_settings(data)
                     self.audit(
-                        db, current_user, "update", "settings", None,
+                        db,
+                        current_user,
+                        "update",
+                        "settings",
+                        None,
                         "更新选课时间窗："
                         f"{'开放' if settings['enrollment_open'] == '1' else '关闭'}，"
                         f"学期 {settings['enrollment_semester'] or '默认'}",
                     )
-                    self.send_json(200, {
-                        "success": True,
-                        "settings": settings,
-                        "window": evaluate_window(settings),
-                    })
+                    self.send_json(
+                        200,
+                        {
+                            "success": True,
+                            "settings": settings,
+                            "window": evaluate_window(settings),
+                        },
+                    )
                     return
                 self.send_json(405, {"error": "不支持的请求方法。"})
                 return
@@ -1342,45 +1408,42 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             teacher_scope_conditions = None
             if role == "teacher":
                 if teacher_class_ids:
-                    student_condition, student_params = build_in_condition(
-                        "s.class_id", teacher_class_ids
-                    )
-                    teacher_scope_conditions = [
-                        (student_condition, student_params)
-                    ]
+                    student_condition, student_params = build_in_condition("s.class_id", teacher_class_ids)
+                    teacher_scope_conditions = [(student_condition, student_params)]
                 else:
                     teacher_scope_conditions = []
 
-            if (
-                len(parts) >= 4
-                and parts[1] == "teachers"
-                and parts[3] == "classes"
-            ):
+            if len(parts) >= 4 and parts[1] == "teachers" and parts[3] == "classes":
                 if role != "admin":
                     self.send_json(403, {"error": "只有管理员可以分配教师班级。"})
                     return
                 teacher_id = parse_int(parts[2], "教师编号")
-                self.handle_teacher_classes(
-                    db, method, teacher_id, current_user=current_user
-                )
+                self.handle_teacher_classes(db, method, teacher_id, current_user=current_user)
                 return
 
             if method != "GET":
                 if role not in ("admin", "teacher"):
-                    self.send_json(403, {
-                        "error": "当前账号为只读角色，不能执行新增、修改或删除操作。",
-                    })
+                    self.send_json(
+                        403,
+                        {
+                            "error": "当前账号为只读角色，不能执行新增、修改或删除操作。",
+                        },
+                    )
                     return
                 if role == "teacher":
                     write_resource = parts[1] if len(parts) >= 2 else ""
-                    is_scoped_item_write = (
-                        write_resource in TEACHER_WRITABLE_RESOURCES
-                        and method in ("POST", "PUT", "DELETE")
+                    is_scoped_item_write = write_resource in TEACHER_WRITABLE_RESOURCES and method in (
+                        "POST",
+                        "PUT",
+                        "DELETE",
                     )
                     if not is_scoped_item_write:
-                        self.send_json(403, {
-                            "error": "教师只能维护授权班级的学生与选课成绩。",
-                        })
+                        self.send_json(
+                            403,
+                            {
+                                "error": "教师只能维护授权班级的学生与选课成绩。",
+                            },
+                        )
                         return
 
             if method == "GET" and path.startswith("/api/export/"):
@@ -1395,12 +1458,13 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     if not teacher_class_ids:
                         export_conditions = [("1 = 0", [])]
                     elif resource in ("students", "enrollments"):
-                        condition, params = build_in_condition(
-                            "s.class_id", teacher_class_ids
-                        )
+                        condition, params = build_in_condition("s.class_id", teacher_class_ids)
                         export_conditions = [(condition, params)]
                 self.handle_export(
-                    db, resource, query, export_conditions,
+                    db,
+                    resource,
+                    query,
+                    export_conditions,
                     current_user=current_user,
                 )
                 return
@@ -1413,9 +1477,12 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 result = self.handle_import(db, resource)
                 if not result.get("dry_run"):
                     self.audit(
-                        db, current_user, "import", resource, None,
-                        "导入成功 "
-                        f"{result['success_count']} 条，失败 {result['error_count']} 条",
+                        db,
+                        current_user,
+                        "import",
+                        resource,
+                        None,
+                        f"导入成功 {result['success_count']} 条，失败 {result['error_count']} 条",
                     )
                 self.send_json(200, result)
                 return
@@ -1466,7 +1533,11 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     return
                 headers, rows = build_transcript_export(transcript)
                 self.audit(
-                    db, current_user, "export", "transcripts", student_id,
+                    db,
+                    current_user,
+                    "export",
+                    "transcripts",
+                    student_id,
                     f"导出成绩单：{transcript['student']['name']}",
                 )
                 self.send_csv("transcript.csv", headers, rows)
@@ -1489,23 +1560,18 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 student_items = student_dao.get_all()
                 if role == "teacher":
                     allowed_ids = set(teacher_class_ids or [])
-                    class_items = [
-                        item for item in class_items if item.cid in allowed_ids
-                    ]
-                    student_items = [
-                        item for item in student_items
-                        if item.class_id in allowed_ids
-                    ]
-                self.send_json(200, {
-                    "classes": [serialize(item) for item in class_items],
-                    "students": [serialize(item) for item in student_items],
-                    "courses": [serialize(item) for item in CourseDAO(db).get_all()],
-                    "majors": [serialize(item) for item in MajorDAO(db).get_all()],
-                    "teachers": (
-                        [serialize(item) for item in TeacherDAO(db).get_all()]
-                        if role == "admin" else []
-                    ),
-                })
+                    class_items = [item for item in class_items if item.cid in allowed_ids]
+                    student_items = [item for item in student_items if item.class_id in allowed_ids]
+                self.send_json(
+                    200,
+                    {
+                        "classes": [serialize(item) for item in class_items],
+                        "students": [serialize(item) for item in student_items],
+                        "courses": [serialize(item) for item in CourseDAO(db).get_all()],
+                        "majors": [serialize(item) for item in MajorDAO(db).get_all()],
+                        "teachers": ([serialize(item) for item in TeacherDAO(db).get_all()] if role == "admin" else []),
+                    },
+                )
                 return
 
             if resource not in RESOURCE_DAO:
@@ -1535,33 +1601,37 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     student = StudentDAO(db).get_by_id(student_id)
                     if student is None:
                         raise ValueError("学生不存在。")
-                    if (
-                        role == "teacher"
-                        and student.class_id not in (teacher_class_ids or [])
-                    ):
+                    if role == "teacher" and student.class_id not in (teacher_class_ids or []):
                         self.send_json(403, {"error": "不能操作未授权班级学生的选课。"})
                         return
                     items = CourseDAO(db).list_available_for_student(student_id)
-                    self.send_json(200, {
-                        "items": [serialize(item) for item in items],
-                        "total": len(items),
-                        "page": 1,
-                        "page_size": 0,
-                    })
+                    self.send_json(
+                        200,
+                        {
+                            "items": [serialize(item) for item in items],
+                            "total": len(items),
+                            "page": 1,
+                            "page_size": 0,
+                        },
+                    )
                     return
 
                 list_conditions = None
                 teacher_scoped_resources = TEACHER_WRITABLE_RESOURCES | {"classes"}
                 if role == "teacher" and resource in teacher_scoped_resources:
                     if not teacher_class_ids:
-                        self.send_json(200, {
-                            "items": [], "total": 0, "page": 1, "page_size": 0,
-                        })
+                        self.send_json(
+                            200,
+                            {
+                                "items": [],
+                                "total": 0,
+                                "page": 1,
+                                "page_size": 0,
+                            },
+                        )
                         return
                     if resource == "classes":
-                        condition, params = build_in_condition(
-                            "c.id", teacher_class_ids
-                        )
+                        condition, params = build_in_condition("c.id", teacher_class_ids)
                         list_conditions = [(condition, params)]
                     else:
                         list_conditions = teacher_scope_conditions
@@ -1575,12 +1645,15 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     page_size=query.get("page_size", ["10"])[0],
                     extra_conditions=list_conditions,
                 )
-                self.send_json(200, {
-                    "items": [serialize(item) for item in result["items"]],
-                    "total": result["total"],
-                    "page": result["page"],
-                    "page_size": result["page_size"],
-                })
+                self.send_json(
+                    200,
+                    {
+                        "items": [serialize(item) for item in result["items"]],
+                        "total": result["total"],
+                        "page": result["page"],
+                        "page_size": result["page_size"],
+                    },
+                )
                 return
 
             if method == "POST" and resource_id is None:
@@ -1590,9 +1663,12 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     if resource == "students":
                         target_class_id = parse_optional_id(data.get("class_id"))
                         if target_class_id not in allowed_ids:
-                            self.send_json(403, {
-                                "error": "只能在已授权班级中新增学生。",
-                            })
+                            self.send_json(
+                                403,
+                                {
+                                    "error": "只能在已授权班级中新增学生。",
+                                },
+                            )
                             return
                     elif resource == "enrollments":
                         target_student_id = parse_int(data.get("student_id"), "学生")
@@ -1601,29 +1677,37 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                             self.send_json(404, {"error": "学生不存在。"})
                             return
                         if target_student.class_id not in allowed_ids:
-                            self.send_json(403, {
-                                "error": "只能为授权班级的学生安排选课和成绩。",
-                            })
+                            self.send_json(
+                                403,
+                                {
+                                    "error": "只能为授权班级的学生安排选课和成绩。",
+                                },
+                            )
                             return
 
                 validate_major_reference(db, resource, data)
                 model = build_model(resource, data)
 
                 if resource == "enrollments":
-                    validate_enrollment_course(
-                        db, model.student_id, model.course_id
-                    )
+                    validate_enrollment_course(db, model.student_id, model.course_id)
 
                 dao.add(model)
                 model_id = get_model_id(model)
                 self.audit(
-                    db, current_user, "create", resource, model_id,
+                    db,
+                    current_user,
+                    "create",
+                    resource,
+                    model_id,
                     f"新增{RESOURCE_LABELS.get(resource, resource)}：{describe_model(model)}",
                 )
-                self.send_json(201, {
-                    "success": True,
-                    "id": model_id,
-                })
+                self.send_json(
+                    201,
+                    {
+                        "success": True,
+                        "id": model_id,
+                    },
+                )
                 return
 
             if method == "PUT" and resource_id is not None:
@@ -1646,26 +1730,26 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                             self.send_json(404, {"error": "学生不存在或已被删除。"})
                             return
                         new_class_id = parse_optional_id(data.get("class_id"))
-                        if (
-                            existing_student.class_id not in allowed_ids
-                            or new_class_id not in allowed_ids
-                        ):
-                            self.send_json(403, {
-                                "error": "只能在已授权班级范围内调整学生信息。",
-                            })
+                        if existing_student.class_id not in allowed_ids or new_class_id not in allowed_ids:
+                            self.send_json(
+                                403,
+                                {
+                                    "error": "只能在已授权班级范围内调整学生信息。",
+                                },
+                            )
                             return
                     elif resource == "enrollments":
                         if existing is None:
                             self.send_json(404, {"error": "选课记录不存在或已被删除。"})
                             return
                         target_student = StudentDAO(db).get_by_id(existing.student_id)
-                        if (
-                            target_student is None
-                            or target_student.class_id not in allowed_ids
-                        ):
-                            self.send_json(403, {
-                                "error": "只能维护授权班级学生的选课和成绩。",
-                            })
+                        if target_student is None or target_student.class_id not in allowed_ids:
+                            self.send_json(
+                                403,
+                                {
+                                    "error": "只能维护授权班级学生的选课和成绩。",
+                                },
+                            )
                             return
 
                 validate_major_reference(db, resource, data)
@@ -1675,7 +1759,11 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     self.send_json(404, {"error": "记录不存在或已被删除。"})
                     return
                 self.audit(
-                    db, current_user, "update", resource, resource_id,
+                    db,
+                    current_user,
+                    "update",
+                    resource,
+                    resource_id,
                     f"修改{RESOURCE_LABELS.get(resource, resource)}：{describe_model(model)}",
                 )
                 self.send_json(200, {"success": True, "rows": row_count})
@@ -1697,16 +1785,14 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                         if existing_enrollment is None:
                             self.send_json(404, {"error": "选课记录不存在或已被删除。"})
                             return
-                        target_student = StudentDAO(db).get_by_id(
-                            existing_enrollment.student_id
-                        )
-                        if (
-                            target_student is None
-                            or target_student.class_id not in allowed_ids
-                        ):
-                            self.send_json(403, {
-                                "error": "不能删除未授权班级学生的选课记录。",
-                            })
+                        target_student = StudentDAO(db).get_by_id(existing_enrollment.student_id)
+                        if target_student is None or target_student.class_id not in allowed_ids:
+                            self.send_json(
+                                403,
+                                {
+                                    "error": "不能删除未授权班级学生的选课记录。",
+                                },
+                            )
                             return
 
                 row_count = dao.delete_by_id(resource_id)
@@ -1714,7 +1800,11 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                     self.send_json(404, {"error": "记录不存在或已被删除。"})
                     return
                 self.audit(
-                    db, current_user, "delete", resource, resource_id,
+                    db,
+                    current_user,
+                    "delete",
+                    resource,
+                    resource_id,
                     f"删除{RESOURCE_LABELS.get(resource, resource)}（编号 {resource_id}）",
                 )
                 self.send_json(200, {"success": True, "rows": row_count})
@@ -1727,20 +1817,29 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         except OperationalError as exc:
             code = exc.args[0] if exc.args else None
             if code in (1045, 1044):
-                self.send_json(401, {
-                    "error": "MySQL 用户名或密码错误，或该账号没有数据库访问权限。",
-                })
+                self.send_json(
+                    401,
+                    {
+                        "error": "MySQL 用户名或密码错误，或该账号没有数据库访问权限。",
+                    },
+                )
             elif code == 2003:
-                self.send_json(503, {
-                    "error": "无法连接 MySQL 服务，请确认 MySQL 已启动。",
-                })
+                self.send_json(
+                    503,
+                    {
+                        "error": "无法连接 MySQL 服务，请确认 MySQL 已启动。",
+                    },
+                )
             elif code == 1644:
                 message = exc.args[1] if len(exc.args) > 1 else "操作被业务规则拒绝。"
                 self.send_json(400, {"error": message})
             elif code in (3819, 4025):
-                self.send_json(400, {
-                    "error": "数据不符合字段约束（如年龄、学分、成绩范围或状态取值），请检查后重试。",
-                })
+                self.send_json(
+                    400,
+                    {
+                        "error": "数据不符合字段约束（如年龄、学分、成绩范围或状态取值），请检查后重试。",
+                    },
+                )
             else:
                 self.send_json(500, {"error": f"数据库连接失败：{exc}"})
         except IntegrityError as exc:

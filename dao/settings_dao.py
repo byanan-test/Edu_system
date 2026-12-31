@@ -20,10 +20,7 @@ class SettingsDAO:
             with connection.cursor() as cursor:
                 cursor.execute(sql)
                 rows = cursor.fetchall()
-            return {
-                row["setting_key"]: row["setting_value"]
-                for row in rows
-            }
+            return {row["setting_key"]: row["setting_value"] for row in rows}
         finally:
             connection.close()
 

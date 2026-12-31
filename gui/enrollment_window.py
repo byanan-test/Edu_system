@@ -67,11 +67,7 @@ def validate_window_settings(data):
     """校验管理员提交的选课设置并返回规范化字典。"""
     data = data or {}
     raw_open = data.get("enrollment_open", "0")
-    open_value = (
-        "1"
-        if str(raw_open).strip().lower() in ("1", "true", "yes", "on")
-        else "0"
-    )
+    open_value = "1" if str(raw_open).strip().lower() in ("1", "true", "yes", "on") else "0"
 
     start = normalize_datetime_text(data.get("enrollment_start"), "选课开始时间")
     end = normalize_datetime_text(data.get("enrollment_end"), "选课结束时间")
@@ -99,10 +95,7 @@ def evaluate_window(settings, now=None):
     end_text = str(settings.get("enrollment_end") or "").strip()
     start = parse_setting_datetime(start_text)
     end = parse_setting_datetime(end_text)
-    semester = (
-        str(settings.get("enrollment_semester") or "").strip()
-        or default_semester(now)
-    )
+    semester = str(settings.get("enrollment_semester") or "").strip() or default_semester(now)
 
     is_open = enabled
     if not enabled:

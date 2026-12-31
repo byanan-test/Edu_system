@@ -24,8 +24,7 @@ PUBLIC_MAJOR_LABEL = "公共课 / 不限专业"
 class CourseTab(BaseTab):
     """课程信息的增删改查界面。"""
 
-    def __init__(self, parent, course_dao, major_dao, set_status,
-                 on_data_changed=None):
+    def __init__(self, parent, course_dao, major_dao, set_status, on_data_changed=None):
         super().__init__(parent, set_status, on_data_changed)
         self.dao = course_dao
         self.major_dao = major_dao
@@ -58,61 +57,57 @@ class CourseTab(BaseTab):
         form.columnconfigure(1, weight=1)
         form.columnconfigure(3, weight=1)
 
-        ttk.Label(form, text="课程编号", style="Field.TLabel").grid(
-            row=0, column=0, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.course_no_var).grid(
-            row=0, column=1, padx=(0, 22), pady=9, sticky="ew")
+        ttk.Label(form, text="课程编号", style="Field.TLabel").grid(row=0, column=0, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.course_no_var).grid(row=0, column=1, padx=(0, 22), pady=9, sticky="ew")
 
-        ttk.Label(form, text="课程名称", style="Field.TLabel").grid(
-            row=0, column=2, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.course_name_var).grid(
-            row=0, column=3, pady=9, sticky="ew")
+        ttk.Label(form, text="课程名称", style="Field.TLabel").grid(row=0, column=2, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.course_name_var).grid(row=0, column=3, pady=9, sticky="ew")
 
-        ttk.Label(form, text="学分", style="Field.TLabel").grid(
-            row=1, column=0, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.credit_var).grid(
-            row=1, column=1, padx=(0, 22), pady=9, sticky="ew")
+        ttk.Label(form, text="学分", style="Field.TLabel").grid(row=1, column=0, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.credit_var).grid(row=1, column=1, padx=(0, 22), pady=9, sticky="ew")
 
-        ttk.Label(form, text="学时", style="Field.TLabel").grid(
-            row=1, column=2, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.hours_var).grid(
-            row=1, column=3, pady=9, sticky="ew")
+        ttk.Label(form, text="学时", style="Field.TLabel").grid(row=1, column=2, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.hours_var).grid(row=1, column=3, pady=9, sticky="ew")
 
-        ttk.Label(form, text="课程类型", style="Field.TLabel").grid(
-            row=2, column=0, padx=(0, 10), pady=9, sticky="e")
+        ttk.Label(form, text="课程类型", style="Field.TLabel").grid(row=2, column=0, padx=(0, 10), pady=9, sticky="e")
         ttk.Combobox(
-            form, textvariable=self.course_type_var,
-            values=["必修", "选修", "公共课", "实践课"], state="readonly",
+            form,
+            textvariable=self.course_type_var,
+            values=["必修", "选修", "公共课", "实践课"],
+            state="readonly",
         ).grid(row=2, column=1, padx=(0, 22), pady=9, sticky="ew")
 
-        ttk.Label(form, text="描述", style="Field.TLabel").grid(
-            row=2, column=2, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.description_var).grid(
-            row=2, column=3, pady=9, sticky="ew")
+        ttk.Label(form, text="描述", style="Field.TLabel").grid(row=2, column=2, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.description_var).grid(row=2, column=3, pady=9, sticky="ew")
 
-        ttk.Label(form, text="开课专业", style="Field.TLabel").grid(
-            row=3, column=0, padx=(0, 10), pady=9, sticky="e")
-        self.major_combo = ttk.Combobox(
-            form, textvariable=self.major_var, state="readonly")
-        self.major_combo.grid(
-            row=3, column=1, columnspan=3, pady=9, sticky="ew")
+        ttk.Label(form, text="开课专业", style="Field.TLabel").grid(row=3, column=0, padx=(0, 10), pady=9, sticky="e")
+        self.major_combo = ttk.Combobox(form, textvariable=self.major_var, state="readonly")
+        self.major_combo.grid(row=3, column=1, columnspan=3, pady=9, sticky="ew")
 
         button_bar = ttk.Frame(form_card, style="Card.TFrame", padding=(18, 0, 18, 16))
         button_bar.pack(fill="x")
         ttk.Button(
-            button_bar, text="＋ 添加课程", style="Primary.TButton",
+            button_bar,
+            text="＋ 添加课程",
+            style="Primary.TButton",
             command=self.add_item,
         ).pack(side="left", padx=(0, 10))
         ttk.Button(
-            button_bar, text="保存修改", style="Success.TButton",
+            button_bar,
+            text="保存修改",
+            style="Success.TButton",
             command=self.update_item,
         ).pack(side="left", padx=(0, 10))
         ttk.Button(
-            button_bar, text="删除选中", style="Danger.TButton",
+            button_bar,
+            text="删除选中",
+            style="Danger.TButton",
             command=self.delete_item,
         ).pack(side="left", padx=(0, 10))
         ttk.Button(
-            button_bar, text="清空表单", style="Neutral.TButton",
+            button_bar,
+            text="清空表单",
+            style="Neutral.TButton",
             command=self.clear_form,
         ).pack(side="left")
 
@@ -121,8 +116,14 @@ class CourseTab(BaseTab):
         self.create_search_bar(table_card)
 
         columns = (
-            "id", "course_no", "course_name", "credit",
-            "class_hours", "course_type", "major_name", "description",
+            "id",
+            "course_no",
+            "course_name",
+            "credit",
+            "class_hours",
+            "course_type",
+            "major_name",
+            "description",
         )
         headings = {
             "id": ("编号", 70, "center", False),
@@ -141,8 +142,10 @@ class CourseTab(BaseTab):
         search_bar = tk.Frame(card.title_row, bg=COLOR_CARD)
         search_bar.pack(side="right")
         tk.Label(
-            search_bar, text="编号 / 名称 / 类型",
-            bg=COLOR_CARD, fg=COLOR_MUTED,
+            search_bar,
+            text="编号 / 名称 / 类型",
+            bg=COLOR_CARD,
+            fg=COLOR_MUTED,
             font=("Microsoft YaHei UI", 9),
         ).pack(side="left", padx=(0, 7))
 
@@ -150,11 +153,15 @@ class CourseTab(BaseTab):
         entry.pack(side="left", padx=(0, 8))
         entry.bind("<Return>", lambda _event: self.search_items())
         ttk.Button(
-            search_bar, text="查询", style="Primary.TButton",
+            search_bar,
+            text="查询",
+            style="Primary.TButton",
             command=self.search_items,
         ).pack(side="left", padx=(0, 8))
         ttk.Button(
-            search_bar, text="全部", style="Neutral.TButton",
+            search_bar,
+            text="全部",
+            style="Neutral.TButton",
             command=self.refresh_table,
         ).pack(side="left")
 

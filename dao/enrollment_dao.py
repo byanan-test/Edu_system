@@ -17,7 +17,11 @@ class EnrollmentDAO(PagedQueryMixin):
         INNER JOIN courses c ON e.course_id = c.id
     """
     KEYWORD_COLUMNS = (
-        "s.name", "s.student_no", "c.course_name", "c.course_no", "e.semester",
+        "s.name",
+        "s.student_no",
+        "c.course_name",
+        "c.course_no",
+        "e.semester",
     )
     FILTER_COLUMNS = {
         "semester": ("e.semester = %s", True),
@@ -51,15 +55,18 @@ class EnrollmentDAO(PagedQueryMixin):
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                cursor.execute(sql, (
-                    enrollment.student_id,
-                    enrollment.course_id,
-                    enrollment.semester,
-                    enrollment.usual_score,
-                    enrollment.exam_score,
-                    enrollment.final_score,
-                    enrollment.status,
-                ))
+                cursor.execute(
+                    sql,
+                    (
+                        enrollment.student_id,
+                        enrollment.course_id,
+                        enrollment.semester,
+                        enrollment.usual_score,
+                        enrollment.exam_score,
+                        enrollment.final_score,
+                        enrollment.status,
+                    ),
+                )
                 enrollment.eid = cursor.lastrowid
             connection.commit()
             return enrollment.eid
@@ -83,14 +90,17 @@ class EnrollmentDAO(PagedQueryMixin):
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                row_count = cursor.execute(sql, (
-                    enrollment.semester,
-                    enrollment.usual_score,
-                    enrollment.exam_score,
-                    enrollment.final_score,
-                    enrollment.status,
-                    enrollment.eid,
-                ))
+                row_count = cursor.execute(
+                    sql,
+                    (
+                        enrollment.semester,
+                        enrollment.usual_score,
+                        enrollment.exam_score,
+                        enrollment.final_score,
+                        enrollment.status,
+                        enrollment.eid,
+                    ),
+                )
             connection.commit()
             return row_count
         except Exception:
@@ -128,10 +138,13 @@ class EnrollmentDAO(PagedQueryMixin):
 
     def get_by_student_course_semester(self, student_id, course_id, semester):
         """查询某学生在指定学期对某门课程的选课记录。"""
-        sql = self.SELECT_SQL + """
+        sql = (
+            self.SELECT_SQL
+            + """
             WHERE e.student_id = %s AND e.course_id = %s AND e.semester = %s
             LIMIT 1
         """
+        )
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
@@ -155,7 +168,9 @@ class EnrollmentDAO(PagedQueryMixin):
 
     def search(self, keyword):
         """按学生、课程或学期模糊查询。"""
-        sql = self.SELECT_SQL + """
+        sql = (
+            self.SELECT_SQL
+            + """
             WHERE s.name LIKE %s
                OR s.student_no LIKE %s
                OR c.course_name LIKE %s
@@ -163,6 +178,7 @@ class EnrollmentDAO(PagedQueryMixin):
                OR e.semester LIKE %s
             ORDER BY e.id DESC
         """
+        )
         like_value = f"%{keyword}%"
         connection = self.db.connect_database()
         try:

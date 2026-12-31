@@ -201,9 +201,7 @@ def create_card(parent, title):
     title_row.pack(fill="x", padx=18, pady=(15, 8))
     card.title_row = title_row
 
-    accent = tk.Frame(
-        title_row, bg=COLOR_PRIMARY, width=4, height=18
-    )
+    accent = tk.Frame(title_row, bg=COLOR_PRIMARY, width=4, height=18)
     accent.pack(side="left", padx=(0, 9))
     accent.pack_propagate(False)
 

@@ -21,8 +21,7 @@ from gui.gui_support import (
 class EnrollmentTab(BaseTab):
     """选课、成绩录入和查询界面。"""
 
-    def __init__(self, parent, enrollment_dao, student_dao, course_dao,
-                 set_status, on_data_changed=None):
+    def __init__(self, parent, enrollment_dao, student_dao, course_dao, set_status, on_data_changed=None):
         super().__init__(parent, set_status, on_data_changed)
         self.dao = enrollment_dao
         self.student_dao = student_dao
@@ -64,47 +63,34 @@ class EnrollmentTab(BaseTab):
         form.columnconfigure(1, weight=1)
         form.columnconfigure(3, weight=1)
 
-        ttk.Label(form, text="学生", style="Field.TLabel").grid(
-            row=0, column=0, padx=(0, 10), pady=9, sticky="e")
-        self.student_combo = ttk.Combobox(
-            form, textvariable=self.student_var, state="readonly")
-        self.student_combo.grid(
-            row=0, column=1, padx=(0, 22), pady=9, sticky="ew")
+        ttk.Label(form, text="学生", style="Field.TLabel").grid(row=0, column=0, padx=(0, 10), pady=9, sticky="e")
+        self.student_combo = ttk.Combobox(form, textvariable=self.student_var, state="readonly")
+        self.student_combo.grid(row=0, column=1, padx=(0, 22), pady=9, sticky="ew")
         self.student_combo.bind("<<ComboboxSelected>>", self.on_student_changed)
 
-        ttk.Label(form, text="课程", style="Field.TLabel").grid(
-            row=0, column=2, padx=(0, 10), pady=9, sticky="e")
-        self.course_combo = ttk.Combobox(
-            form, textvariable=self.course_var, state="readonly")
+        ttk.Label(form, text="课程", style="Field.TLabel").grid(row=0, column=2, padx=(0, 10), pady=9, sticky="e")
+        self.course_combo = ttk.Combobox(form, textvariable=self.course_var, state="readonly")
         self.course_combo.grid(row=0, column=3, pady=9, sticky="ew")
 
-        ttk.Label(form, text="学期", style="Field.TLabel").grid(
-            row=1, column=0, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.semester_var).grid(
-            row=1, column=1, padx=(0, 22), pady=9, sticky="ew")
+        ttk.Label(form, text="学期", style="Field.TLabel").grid(row=1, column=0, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.semester_var).grid(row=1, column=1, padx=(0, 22), pady=9, sticky="ew")
 
-        ttk.Label(form, text="状态", style="Field.TLabel").grid(
-            row=1, column=2, padx=(0, 10), pady=9, sticky="e")
+        ttk.Label(form, text="状态", style="Field.TLabel").grid(row=1, column=2, padx=(0, 10), pady=9, sticky="e")
         ttk.Combobox(
-            form, textvariable=self.status_var,
+            form,
+            textvariable=self.status_var,
             values=["已选课", "已退课", "已完成", "不及格"],
             state="readonly",
         ).grid(row=1, column=3, pady=9, sticky="ew")
 
-        ttk.Label(form, text="平时成绩", style="Field.TLabel").grid(
-            row=2, column=0, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.usual_var).grid(
-            row=2, column=1, padx=(0, 22), pady=9, sticky="ew")
+        ttk.Label(form, text="平时成绩", style="Field.TLabel").grid(row=2, column=0, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.usual_var).grid(row=2, column=1, padx=(0, 22), pady=9, sticky="ew")
 
-        ttk.Label(form, text="考试成绩", style="Field.TLabel").grid(
-            row=2, column=2, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.exam_var).grid(
-            row=2, column=3, pady=9, sticky="ew")
+        ttk.Label(form, text="考试成绩", style="Field.TLabel").grid(row=2, column=2, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.exam_var).grid(row=2, column=3, pady=9, sticky="ew")
 
-        ttk.Label(form, text="总评成绩", style="Field.TLabel").grid(
-            row=3, column=0, padx=(0, 10), pady=9, sticky="e")
-        final_entry = ttk.Entry(
-            form, textvariable=self.final_var, state="readonly")
+        ttk.Label(form, text="总评成绩", style="Field.TLabel").grid(row=3, column=0, padx=(0, 10), pady=9, sticky="e")
+        final_entry = ttk.Entry(form, textvariable=self.final_var, state="readonly")
         final_entry.grid(row=3, column=1, padx=(0, 22), pady=9, sticky="ew")
 
         ttk.Label(
@@ -117,19 +103,27 @@ class EnrollmentTab(BaseTab):
         button_bar = ttk.Frame(form_card, style="Card.TFrame", padding=(18, 0, 18, 16))
         button_bar.pack(fill="x")
         ttk.Button(
-            button_bar, text="＋ 添加选课", style="Primary.TButton",
+            button_bar,
+            text="＋ 添加选课",
+            style="Primary.TButton",
             command=self.add_item,
         ).pack(side="left", padx=(0, 10))
         ttk.Button(
-            button_bar, text="保存成绩", style="Success.TButton",
+            button_bar,
+            text="保存成绩",
+            style="Success.TButton",
             command=self.update_item,
         ).pack(side="left", padx=(0, 10))
         ttk.Button(
-            button_bar, text="删除选中", style="Danger.TButton",
+            button_bar,
+            text="删除选中",
+            style="Danger.TButton",
             command=self.delete_item,
         ).pack(side="left", padx=(0, 10))
         ttk.Button(
-            button_bar, text="清空表单", style="Neutral.TButton",
+            button_bar,
+            text="清空表单",
+            style="Neutral.TButton",
             command=self.clear_form,
         ).pack(side="left")
 
@@ -138,8 +132,14 @@ class EnrollmentTab(BaseTab):
         self.create_search_bar(table_card)
 
         columns = (
-            "id", "student", "course", "semester",
-            "usual_score", "exam_score", "final_score", "status",
+            "id",
+            "student",
+            "course",
+            "semester",
+            "usual_score",
+            "exam_score",
+            "final_score",
+            "status",
         )
         headings = {
             "id": ("编号", 70, "center", False),
@@ -158,8 +158,10 @@ class EnrollmentTab(BaseTab):
         search_bar = tk.Frame(card.title_row, bg=COLOR_CARD)
         search_bar.pack(side="right")
         tk.Label(
-            search_bar, text="学生 / 课程 / 学期",
-            bg=COLOR_CARD, fg=COLOR_MUTED,
+            search_bar,
+            text="学生 / 课程 / 学期",
+            bg=COLOR_CARD,
+            fg=COLOR_MUTED,
             font=("Microsoft YaHei UI", 9),
         ).pack(side="left", padx=(0, 7))
 
@@ -167,11 +169,15 @@ class EnrollmentTab(BaseTab):
         entry.pack(side="left", padx=(0, 8))
         entry.bind("<Return>", lambda _event: self.search_items())
         ttk.Button(
-            search_bar, text="查询", style="Primary.TButton",
+            search_bar,
+            text="查询",
+            style="Primary.TButton",
             command=self.search_items,
         ).pack(side="left", padx=(0, 8))
         ttk.Button(
-            search_bar, text="全部", style="Neutral.TButton",
+            search_bar,
+            text="全部",
+            style="Neutral.TButton",
             command=self.refresh_table,
         ).pack(side="left")
 
@@ -199,9 +205,7 @@ class EnrollmentTab(BaseTab):
             self.show_error("课程数据读取失败", database_error_message(exc))
             self.courses = []
 
-        self.student_label_to_id = {
-            self.student_label(item): item.sid for item in self.students
-        }
+        self.student_label_to_id = {self.student_label(item): item.sid for item in self.students}
         student_labels = list(self.student_label_to_id.keys())
         self.student_combo["values"] = student_labels
 
@@ -216,21 +220,16 @@ class EnrollmentTab(BaseTab):
         """按当前学生的专业筛选可选课程：本专业课 + 公共课。"""
         current_label = preserve_label if preserve_label is not None else self.course_var.get()
         student_id = self.student_label_to_id.get(self.student_var.get())
-        student = next(
-            (item for item in self.students if item.sid == student_id), None
-        )
+        student = next((item for item in self.students if item.sid == student_id), None)
 
         if student is None or student.major_id is None:
             courses = self.courses
         else:
             courses = [
-                course for course in self.courses
-                if course.major_id is None or course.major_id == student.major_id
+                course for course in self.courses if course.major_id is None or course.major_id == student.major_id
             ]
 
-        self.course_label_to_id = {
-            self.course_label(item): item.cid for item in courses
-        }
+        self.course_label_to_id = {self.course_label(item): item.cid for item in courses}
         labels = list(self.course_label_to_id.keys())
         self.course_combo["values"] = labels
 
@@ -279,9 +278,7 @@ class EnrollmentTab(BaseTab):
             self.final_var.set(f"{final_score:.2f}")
 
         if self.status_var.get() != "已退课":
-            self.status_var.set(
-                Enrollment.resolve_status(self.status_var.get(), final_score)
-            )
+            self.status_var.set(Enrollment.resolve_status(self.status_var.get(), final_score))
 
     def build_object(self):
         student_id = self.student_label_to_id.get(self.student_var.get())
@@ -296,21 +293,15 @@ class EnrollmentTab(BaseTab):
         if not semester:
             raise ValueError("请输入学期。")
 
-        student = next(
-            (item for item in self.students if item.sid == student_id), None
-        )
+        student = next((item for item in self.students if item.sid == student_id), None)
         if student is None:
             raise ValueError("所选学生不存在，请刷新后重试。")
         if student.status != "在读":
-            raise ValueError(
-                f"只有“在读”状态的学生才能选课，该学生当前状态为“{student.status}”。"
-            )
+            raise ValueError(f"只有“在读”状态的学生才能选课，该学生当前状态为“{student.status}”。")
         if student.major_id is None:
             raise ValueError("该学生尚未设置专业，请先在学生管理中选择专业。")
 
-        course = next(
-            (item for item in self.courses if item.cid == course_id), None
-        )
+        course = next((item for item in self.courses if item.cid == course_id), None)
         if course is None:
             raise ValueError("所选课程不存在，请刷新后重试。")
         if course.major_id is not None and course.major_id != student.major_id:

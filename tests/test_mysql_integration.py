@@ -50,9 +50,7 @@ class MySqlIntegrationTests(unittest.TestCase):
         original_schema_file = database.SCHEMA_FILE
         schema_text = Path(original_schema_file).read_text(encoding="utf-8")
         schema_text = schema_text.replace("student_cms", TEST_DB_NAME)
-        temp_file = tempfile.NamedTemporaryFile(
-            "w", suffix=".sql", delete=False, encoding="utf-8"
-        )
+        temp_file = tempfile.NamedTemporaryFile("w", suffix=".sql", delete=False, encoding="utf-8")
         temp_file.write(schema_text)
         temp_file.close()
         cls._temp_schema = temp_file.name
@@ -180,12 +178,14 @@ class MySqlIntegrationTests(unittest.TestCase):
         dao = SettingsDAO(self.manager)
         self.assertEqual(dao.get_window_settings()["enrollment_open"], "0")
 
-        saved = dao.set_window_settings({
-            "enrollment_open": "1",
-            "enrollment_semester": "2026-2027-1",
-            "enrollment_start": "2020-01-01T08:00",
-            "enrollment_end": "2099-01-01T08:00",
-        })
+        saved = dao.set_window_settings(
+            {
+                "enrollment_open": "1",
+                "enrollment_semester": "2026-2027-1",
+                "enrollment_start": "2020-01-01T08:00",
+                "enrollment_end": "2099-01-01T08:00",
+            }
+        )
         self.assertEqual(saved["enrollment_open"], "1")
 
         window = evaluate_window(dao.get_window_settings())
@@ -245,19 +245,17 @@ class MySqlIntegrationTests(unittest.TestCase):
             status="已选课",
         )
         dao.add(enrollment)
-        self.assertIsNotNone(
-            dao.get_by_student_course_semester(
-                student.sid, course.cid, "2026-2027-1"
-            )
-        )
+        self.assertIsNotNone(dao.get_by_student_course_semester(student.sid, course.cid, "2026-2027-1"))
 
         with self.assertRaises(IntegrityError):
-            dao.add(Enrollment(
-                student_id=student.sid,
-                course_id=course.cid,
-                semester="2026-2027-1",
-                status="已选课",
-            ))
+            dao.add(
+                Enrollment(
+                    student_id=student.sid,
+                    course_id=course.cid,
+                    semester="2026-2027-1",
+                    status="已选课",
+                )
+            )
 
 
 if __name__ == "__main__":

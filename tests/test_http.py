@@ -25,9 +25,7 @@ class WebHttpTests(unittest.TestCase):
     def setUpClass(cls):
         cls.server = web_app.WebServer(("127.0.0.1", 0), QuietHandler)
         cls.port = cls.server.server_address[1]
-        cls.thread = threading.Thread(
-            target=cls.server.serve_forever, daemon=True
-        )
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
         cls.base = f"http://127.0.0.1:{cls.port}"
 
@@ -37,8 +35,7 @@ class WebHttpTests(unittest.TestCase):
         cls.server.server_close()
         cls.thread.join(timeout=5)
 
-    def request(self, path, method="GET", payload=None, headers=None,
-                raw_body=None):
+    def request(self, path, method="GET", payload=None, headers=None, raw_body=None):
         if raw_body is not None:
             data = raw_body
         elif payload is not None:
@@ -46,9 +43,7 @@ class WebHttpTests(unittest.TestCase):
         else:
             data = None
 
-        request = urllib.request.Request(
-            self.base + path, data=data, method=method
-        )
+        request = urllib.request.Request(self.base + path, data=data, method=method)
         request.add_header("Content-Type", "application/json")
         for key, value in (headers or {}).items():
             request.add_header(key, value)
@@ -127,22 +122,16 @@ class WebHttpTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn("MySQL", json.loads(body)["error"])
 
-        status, _, body = self.request(
-            "/api/login", method="POST", payload={"db_password": "x"}
-        )
+        status, _, body = self.request("/api/login", method="POST", payload={"db_password": "x"})
         self.assertEqual(status, 400)
         self.assertIn("用户名和密码", json.loads(body)["error"])
 
     def test_login_rejects_invalid_json(self):
-        status, _, body = self.request(
-            "/api/login", method="POST", raw_body=b"{bad json"
-        )
+        status, _, body = self.request("/api/login", method="POST", raw_body=b"{bad json")
         self.assertEqual(status, 400)
         self.assertIn("JSON", json.loads(body)["error"])
 
-        status, _, body = self.request(
-            "/api/login", method="POST", raw_body=b"[1, 2, 3]"
-        )
+        status, _, body = self.request("/api/login", method="POST", raw_body=b"[1, 2, 3]")
         self.assertEqual(status, 400)
         self.assertIn("JSON 对象", json.loads(body)["error"])
 

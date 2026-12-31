@@ -49,10 +49,15 @@ class TeacherDAO(PagedQueryMixin):
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                cursor.execute(sql, (
-                    teacher.teacher_no, teacher.name,
-                    teacher.department, teacher.title,
-                ))
+                cursor.execute(
+                    sql,
+                    (
+                        teacher.teacher_no,
+                        teacher.name,
+                        teacher.department,
+                        teacher.title,
+                    ),
+                )
                 teacher.tid = cursor.lastrowid
             connection.commit()
             return teacher.tid
@@ -71,10 +76,16 @@ class TeacherDAO(PagedQueryMixin):
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                row_count = cursor.execute(sql, (
-                    teacher.teacher_no, teacher.name,
-                    teacher.department, teacher.title, teacher.tid,
-                ))
+                row_count = cursor.execute(
+                    sql,
+                    (
+                        teacher.teacher_no,
+                        teacher.name,
+                        teacher.department,
+                        teacher.title,
+                        teacher.tid,
+                    ),
+                )
             connection.commit()
             return row_count
         except Exception:

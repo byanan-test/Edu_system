@@ -44,42 +44,42 @@ class MajorTab(BaseTab):
         form.columnconfigure(1, weight=1)
         form.columnconfigure(3, weight=1)
 
-        ttk.Label(form, text="专业编码", style="Field.TLabel").grid(
-            row=0, column=0, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.major_code_var).grid(
-            row=0, column=1, padx=(0, 22), pady=9, sticky="ew")
+        ttk.Label(form, text="专业编码", style="Field.TLabel").grid(row=0, column=0, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.major_code_var).grid(row=0, column=1, padx=(0, 22), pady=9, sticky="ew")
 
-        ttk.Label(form, text="专业名称", style="Field.TLabel").grid(
-            row=0, column=2, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.major_name_var).grid(
-            row=0, column=3, pady=9, sticky="ew")
+        ttk.Label(form, text="专业名称", style="Field.TLabel").grid(row=0, column=2, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.major_name_var).grid(row=0, column=3, pady=9, sticky="ew")
 
-        ttk.Label(form, text="所属院系", style="Field.TLabel").grid(
-            row=1, column=0, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.department_var).grid(
-            row=1, column=1, padx=(0, 22), pady=9, sticky="ew")
+        ttk.Label(form, text="所属院系", style="Field.TLabel").grid(row=1, column=0, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.department_var).grid(row=1, column=1, padx=(0, 22), pady=9, sticky="ew")
 
-        ttk.Label(form, text="专业说明", style="Field.TLabel").grid(
-            row=1, column=2, padx=(0, 10), pady=9, sticky="e")
-        ttk.Entry(form, textvariable=self.description_var).grid(
-            row=1, column=3, pady=9, sticky="ew")
+        ttk.Label(form, text="专业说明", style="Field.TLabel").grid(row=1, column=2, padx=(0, 10), pady=9, sticky="e")
+        ttk.Entry(form, textvariable=self.description_var).grid(row=1, column=3, pady=9, sticky="ew")
 
         button_bar = ttk.Frame(form_card, style="Card.TFrame", padding=(18, 0, 18, 16))
         button_bar.pack(fill="x")
         ttk.Button(
-            button_bar, text="＋ 添加专业", style="Primary.TButton",
+            button_bar,
+            text="＋ 添加专业",
+            style="Primary.TButton",
             command=self.add_item,
         ).pack(side="left", padx=(0, 10))
         ttk.Button(
-            button_bar, text="保存修改", style="Success.TButton",
+            button_bar,
+            text="保存修改",
+            style="Success.TButton",
             command=self.update_item,
         ).pack(side="left", padx=(0, 10))
         ttk.Button(
-            button_bar, text="删除选中", style="Danger.TButton",
+            button_bar,
+            text="删除选中",
+            style="Danger.TButton",
             command=self.delete_item,
         ).pack(side="left", padx=(0, 10))
         ttk.Button(
-            button_bar, text="清空表单", style="Neutral.TButton",
+            button_bar,
+            text="清空表单",
+            style="Neutral.TButton",
             command=self.clear_form,
         ).pack(side="left")
 
@@ -102,8 +102,10 @@ class MajorTab(BaseTab):
         search_bar = tk.Frame(card.title_row, bg=COLOR_CARD)
         search_bar.pack(side="right")
         tk.Label(
-            search_bar, text="编码 / 名称 / 院系",
-            bg=COLOR_CARD, fg=COLOR_MUTED,
+            search_bar,
+            text="编码 / 名称 / 院系",
+            bg=COLOR_CARD,
+            fg=COLOR_MUTED,
             font=("Microsoft YaHei UI", 9),
         ).pack(side="left", padx=(0, 7))
 
@@ -111,11 +113,15 @@ class MajorTab(BaseTab):
         entry.pack(side="left", padx=(0, 8))
         entry.bind("<Return>", lambda _event: self.search_items())
         ttk.Button(
-            search_bar, text="查询", style="Primary.TButton",
+            search_bar,
+            text="查询",
+            style="Primary.TButton",
             command=self.search_items,
         ).pack(side="left", padx=(0, 8))
         ttk.Button(
-            search_bar, text="全部", style="Neutral.TButton",
+            search_bar,
+            text="全部",
+            style="Neutral.TButton",
             command=self.refresh_table,
         ).pack(side="left")
 
@@ -242,9 +248,7 @@ class MajorTab(BaseTab):
         if self.selected_id is None:
             self.show_warning("请先选择要删除的专业。")
             return
-        if not self.ask_confirm(
-            "删除专业前，请确认没有班级或学生仍在使用该专业。确定继续吗？"
-        ):
+        if not self.ask_confirm("删除专业前，请确认没有班级或学生仍在使用该专业。确定继续吗？"):
             return
 
         try:

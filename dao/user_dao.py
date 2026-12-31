@@ -17,7 +17,11 @@ class UserDAO(PagedQueryMixin):
         LEFT JOIN teachers t ON u.teacher_id = t.id
     """
     KEYWORD_COLUMNS = (
-        "u.username", "u.display_name", "u.role", "s.name", "s.student_no",
+        "u.username",
+        "u.display_name",
+        "u.role",
+        "s.name",
+        "s.student_no",
     )
     FILTER_COLUMNS = {
         "role": ("u.role = %s", True),
@@ -128,7 +132,9 @@ class UserDAO(PagedQueryMixin):
 
     def search(self, keyword):
         like_value = f"%{keyword}%"
-        sql = self.SELECT_SQL + """
+        sql = (
+            self.SELECT_SQL
+            + """
             WHERE u.username LIKE %s
                OR u.display_name LIKE %s
                OR u.role LIKE %s
@@ -136,6 +142,7 @@ class UserDAO(PagedQueryMixin):
                OR s.student_no LIKE %s
             ORDER BY u.id ASC
         """
+        )
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
@@ -155,15 +162,18 @@ class UserDAO(PagedQueryMixin):
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                cursor.execute(sql, (
-                    user.username,
-                    user.password_hash,
-                    user.display_name,
-                    user.role,
-                    user.student_id,
-                    user.teacher_id,
-                    user.status,
-                ))
+                cursor.execute(
+                    sql,
+                    (
+                        user.username,
+                        user.password_hash,
+                        user.display_name,
+                        user.role,
+                        user.student_id,
+                        user.teacher_id,
+                        user.status,
+                    ),
+                )
                 user.uid = cursor.lastrowid
             connection.commit()
             return user.uid
@@ -188,16 +198,19 @@ class UserDAO(PagedQueryMixin):
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                row_count = cursor.execute(sql, (
-                    user.username,
-                    user.password_hash,
-                    user.display_name,
-                    user.role,
-                    user.student_id,
-                    user.teacher_id,
-                    user.status,
-                    user.uid,
-                ))
+                row_count = cursor.execute(
+                    sql,
+                    (
+                        user.username,
+                        user.password_hash,
+                        user.display_name,
+                        user.role,
+                        user.student_id,
+                        user.teacher_id,
+                        user.status,
+                        user.uid,
+                    ),
+                )
             connection.commit()
             return row_count
         except Exception:

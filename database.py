@@ -61,11 +61,7 @@ class DatabaseManager:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT GET_LOCK('student_cms_schema_init', 30)")
                 lock_result = cursor.fetchone()
-                lock_value = (
-                    next(iter(lock_result.values()))
-                    if isinstance(lock_result, dict)
-                    else lock_result[0]
-                )
+                lock_value = next(iter(lock_result.values())) if isinstance(lock_result, dict) else lock_result[0]
                 if lock_value != 1:
                     raise RuntimeError("数据库初始化锁等待超时，请稍后重试。")
                 cursor.execute(schema_sql)
@@ -80,11 +76,7 @@ class DatabaseManager:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT GET_LOCK('student_cms_schema_init', 30)")
                 lock_result = cursor.fetchone()
-                lock_value = (
-                    next(iter(lock_result.values()))
-                    if isinstance(lock_result, dict)
-                    else lock_result[0]
-                )
+                lock_value = next(iter(lock_result.values())) if isinstance(lock_result, dict) else lock_result[0]
                 if lock_value != 1:
                     raise RuntimeError("数据库迁移锁等待超时，请稍后重试。")
 
@@ -172,18 +164,14 @@ class DatabaseManager:
     def _add_column_if_missing(self, cursor, table_name, column_name, column_ddl):
         """缺少字段时执行 ALTER TABLE ADD COLUMN。"""
         if not self._column_exists(cursor, table_name, column_name):
-            cursor.execute(
-                f"ALTER TABLE {table_name} ADD COLUMN {column_ddl}"
-            )
+            cursor.execute(f"ALTER TABLE {table_name} ADD COLUMN {column_ddl}")
 
     def _add_index_if_missing(self, cursor, table_name, index_name, index_ddl):
         """缺少索引时添加索引。"""
         if not self._index_exists(cursor, table_name, index_name):
             cursor.execute(f"ALTER TABLE {table_name} ADD {index_ddl}")
 
-    def _add_constraint_if_missing(
-        self, cursor, table_name, constraint_name, constraint_ddl
-    ):
+    def _add_constraint_if_missing(self, cursor, table_name, constraint_name, constraint_ddl):
         """缺少约束时添加约束。"""
         if not self._constraint_exists(cursor, table_name, constraint_name):
             cursor.execute(f"ALTER TABLE {table_name} ADD {constraint_ddl}")
@@ -239,8 +227,7 @@ class DatabaseManager:
             cursor,
             "users",
             "status",
-            "status VARCHAR(20) NOT NULL DEFAULT 'active' "
-            "COMMENT '账号状态：active/disabled' AFTER role",
+            "status VARCHAR(20) NOT NULL DEFAULT 'active' COMMENT '账号状态：active/disabled' AFTER role",
         )
         self._add_column_if_missing(
             cursor,

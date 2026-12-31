@@ -58,9 +58,7 @@ def initialize_database(password):
 def run_console():
     """终端模式：输入密码时不显示明文。"""
     print(f"即将初始化数据库：{DB_NAME}")
-    password = DB_CONFIG.get("password") or getpass.getpass(
-        f"请输入 MySQL 用户 {DB_CONFIG['user']} 的密码："
-    )
+    password = DB_CONFIG.get("password") or getpass.getpass(f"请输入 MySQL 用户 {DB_CONFIG['user']} 的密码：")
 
     try:
         tables = initialize_database(password)
@@ -98,11 +96,7 @@ def run_gui():
         wraplength=380,
     ).pack(anchor="w", pady=(0, 12))
 
-    info_text = (
-        f"主机：{DB_CONFIG['host']}:{DB_CONFIG['port']}\n"
-        f"用户：{DB_CONFIG['user']}\n"
-        f"数据库：{DB_NAME}"
-    )
+    info_text = f"主机：{DB_CONFIG['host']}:{DB_CONFIG['port']}\n用户：{DB_CONFIG['user']}\n数据库：{DB_NAME}"
     ttk.Label(frame, text=info_text, justify="left").pack(anchor="w")
 
     ttk.Label(frame, text="MySQL 密码：").pack(anchor="w", pady=(14, 4))
@@ -140,9 +134,7 @@ def run_gui():
         result["code"] = 0
         messagebox.showinfo(
             "初始化成功",
-            "数据库初始化完成。\n\n当前数据表：\n" + "\n".join(
-                f"- {table_name}" for table_name in tables
-            ),
+            "数据库初始化完成。\n\n当前数据表：\n" + "\n".join(f"- {table_name}" for table_name in tables),
         )
         root.destroy()
 

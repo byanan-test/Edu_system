@@ -16,11 +16,22 @@ class User:
         "disabled": "停用",
     }
 
-    def __init__(self, uid=None, username=None, password_hash=None,
-                 display_name=None, role="teacher", student_id=None,
-                 student_name=None, student_no=None, teacher_id=None,
-                 teacher_name=None, teacher_no=None, status="active",
-                 last_login_at=None):
+    def __init__(
+        self,
+        uid=None,
+        username=None,
+        password_hash=None,
+        display_name=None,
+        role="teacher",
+        student_id=None,
+        student_name=None,
+        student_no=None,
+        teacher_id=None,
+        teacher_name=None,
+        teacher_no=None,
+        status="active",
+        last_login_at=None,
+    ):
         self.uid = uid
         self.username = username
         self.password_hash = password_hash

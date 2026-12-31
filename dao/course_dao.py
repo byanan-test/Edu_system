@@ -15,8 +15,11 @@ class CourseDAO(PagedQueryMixin):
         LEFT JOIN majors m ON c.major_id = m.id
     """
     KEYWORD_COLUMNS = (
-        "c.course_no", "c.course_name", "c.course_type",
-        "m.major_name", "c.description",
+        "c.course_no",
+        "c.course_name",
+        "c.course_type",
+        "m.major_name",
+        "c.description",
     )
     FILTER_COLUMNS = {
         "major_id": ("c.major_id = %s", True),
@@ -48,15 +51,18 @@ class CourseDAO(PagedQueryMixin):
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                cursor.execute(sql, (
-                    course.course_no,
-                    course.course_name,
-                    course.credit,
-                    course.class_hours,
-                    course.course_type,
-                    course.major_id,
-                    course.description,
-                ))
+                cursor.execute(
+                    sql,
+                    (
+                        course.course_no,
+                        course.course_name,
+                        course.credit,
+                        course.class_hours,
+                        course.course_type,
+                        course.major_id,
+                        course.description,
+                    ),
+                )
                 course.cid = cursor.lastrowid
             connection.commit()
             return course.cid
@@ -82,16 +88,19 @@ class CourseDAO(PagedQueryMixin):
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                row_count = cursor.execute(sql, (
-                    course.course_no,
-                    course.course_name,
-                    course.credit,
-                    course.class_hours,
-                    course.course_type,
-                    course.major_id,
-                    course.description,
-                    course.cid,
-                ))
+                row_count = cursor.execute(
+                    sql,
+                    (
+                        course.course_no,
+                        course.course_name,
+                        course.credit,
+                        course.class_hours,
+                        course.course_type,
+                        course.major_id,
+                        course.description,
+                        course.cid,
+                    ),
+                )
             connection.commit()
             return row_count
         except Exception:
@@ -141,7 +150,9 @@ class CourseDAO(PagedQueryMixin):
 
     def list_available_for_student(self, student_id):
         """查询学生可选课程：公共课或该学生所属专业课程。"""
-        sql = self.SELECT_SQL + """
+        sql = (
+            self.SELECT_SQL
+            + """
             WHERE c.major_id IS NULL
                OR c.major_id = (
                    SELECT major_id
@@ -150,6 +161,7 @@ class CourseDAO(PagedQueryMixin):
                )
             ORDER BY c.id DESC
         """
+        )
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
@@ -161,7 +173,9 @@ class CourseDAO(PagedQueryMixin):
 
     def search(self, keyword):
         """按课程编号、名称、类型、专业或描述模糊查询。"""
-        sql = self.SELECT_SQL + """
+        sql = (
+            self.SELECT_SQL
+            + """
             WHERE c.course_no LIKE %s
                OR c.course_name LIKE %s
                OR c.course_type LIKE %s
@@ -169,6 +183,7 @@ class CourseDAO(PagedQueryMixin):
                OR c.description LIKE %s
             ORDER BY c.id DESC
         """
+        )
         like_value = f"%{keyword}%"
         connection = self.db.connect_database()
         try:

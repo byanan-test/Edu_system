@@ -68,7 +68,6 @@ COURSE_ROWS = [
     ("PUB-024", "大学物理实验", 1.5, 48, "public", "实践课"),
     ("PUB-025", "计算机应用基础", 2, 32, "public"),
     ("PUB-026", "信息检索与文献写作", 1.5, 24, "public"),
-
     ("CORE-001", "C语言程序设计", 4, 64, "core"),
     ("CORE-002", "Python程序设计", 3, 48, "core"),
     ("CORE-003", "面向对象程序设计（Java）", 3, 48, "core"),
@@ -83,35 +82,30 @@ COURSE_ROWS = [
     ("CORE-012", "专业综合实训", 4, 128, "core", "实践课"),
     ("CORE-013", "毕业实习", 6, 192, "core", "实践课"),
     ("CORE-014", "毕业设计（论文）", 8, 128, "core", "实践课"),
-
     ("CS-001", "计算机组成原理", 4, 64, "CS"),
     ("CS-002", "算法设计与分析", 3, 48, "CS"),
     ("CS-003", "编译原理", 3, 48, "CS"),
     ("CS-004", "计算机体系结构", 3, 48, "CS"),
     ("CS-005", "计算机图形学", 2, 32, "CS", "选修"),
     ("CS-006", "操作系统实验", 1.5, 48, "CS", "实践课"),
-
     ("SE-001", "软件需求工程", 2, 32, "SE"),
     ("SE-002", "软件架构与设计模式", 3, 48, "SE"),
     ("SE-003", "软件测试技术", 3, 48, "SE"),
     ("SE-004", "自动化测试实践", 2, 48, "SE", "实践课"),
     ("SE-005", "DevOps与持续集成", 2, 32, "SE"),
     ("SE-006", "Web应用开发综合实践", 3, 96, "SE", "实践课"),
-
     ("DS-001", "数据挖掘导论", 3, 48, "DS"),
     ("DS-002", "大数据技术原理", 3, 48, "DS"),
     ("DS-003", "分布式计算框架Spark", 3, 48, "DS"),
     ("DS-004", "数据可视化技术", 2, 32, "DS"),
     ("DS-005", "Python数据分析实践", 2, 48, "DS", "实践课"),
     ("DS-006", "大数据综合实训", 3, 96, "DS", "实践课"),
-
     ("AI-001", "人工智能导论", 2, 32, "AI"),
     ("AI-002", "机器学习基础", 3, 48, "AI"),
     ("AI-003", "深度学习入门", 3, 48, "AI"),
     ("AI-004", "自然语言处理基础", 2, 32, "AI"),
     ("AI-005", "计算机视觉基础", 2, 32, "AI"),
     ("AI-006", "AI模型部署实践", 2, 48, "AI", "实践课"),
-
     ("COMM-001", "电路分析基础", 4, 64, "COMM"),
     ("COMM-002", "模拟电子技术", 3, 48, "COMM"),
     ("COMM-003", "数字电子技术", 3, 48, "COMM"),
@@ -121,13 +115,11 @@ COURSE_ROWS = [
     ("COMM-007", "移动通信技术", 3, 48, "COMM"),
     ("COMM-008", "通信网络优化实务", 2, 32, "COMM"),
     ("COMM-009", "通信工程综合实验", 3, 96, "COMM", "实践课"),
-
     ("EE-001", "单片机与嵌入式系统", 3, 48, "EE"),
     ("EE-002", "传感器与检测技术", 3, 48, "EE"),
     ("EE-003", "EDA技术与应用", 2, 32, "EE"),
     ("EE-004", "数字信号处理基础", 2, 32, "EE"),
     ("EE-005", "电子系统设计实践", 3, 96, "EE", "实践课"),
-
     ("HUM-001", "中国古典诗词鉴赏", 2, 32, "hum"),
     ("HUM-002", "中国现代文学经典导读", 2, 32, "hum"),
     ("HUM-003", "外国文学名著鉴赏", 2, 32, "hum"),
@@ -148,7 +140,6 @@ COURSE_ROWS = [
     ("HUM-018", "中国传统文化概论", 2, 32, "hum"),
     ("HUM-019", "跨文化交际", 2, 32, "hum"),
     ("HUM-020", "经典阅读与人文阐释", 2, 32, "hum"),
-
     ("SOC-001", "经济学原理", 2, 32, "soc"),
     ("SOC-002", "生活中的金融学", 2, 32, "soc"),
     ("SOC-003", "创新创业基础", 2, 32, "soc"),
@@ -189,14 +180,16 @@ def build_seed_params():
             course_type = "必修"
 
         description = f"{GROUP_LABELS[group]}；{GROUP_SCOPES[group]}。"
-        params.append((
-            course_no,
-            course_name,
-            credit,
-            class_hours,
-            course_type,
-            description,
-        ))
+        params.append(
+            (
+                course_no,
+                course_name,
+                credit,
+                class_hours,
+                course_type,
+                description,
+            )
+        )
     return params
 
 
@@ -220,10 +213,7 @@ def seed_courses(database_manager):
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT id, major_code FROM majors")
-            major_ids = {
-                row["major_code"]: row["id"]
-                for row in cursor.fetchall()
-            }
+            major_ids = {row["major_code"]: row["id"] for row in cursor.fetchall()}
 
             rows_with_major = []
             for row in params:
@@ -248,6 +238,7 @@ def main():
     password = os.getenv("MYSQL_PASSWORD")
     if not password:
         import getpass
+
         password = getpass.getpass("请输入 MySQL 密码：")
 
     config = dict(DB_CONFIG)
@@ -256,10 +247,7 @@ def main():
     database_manager = DatabaseManager(config, DB_NAME)
     database_manager.init_database()
     result = seed_courses(database_manager)
-    print(
-        f"课程种子数据处理完成：本次处理 {result['processed']} 门，"
-        f"课程表共 {result['total']} 门。"
-    )
+    print(f"课程种子数据处理完成：本次处理 {result['processed']} 门，课程表共 {result['total']} 门。")
 
 
 if __name__ == "__main__":

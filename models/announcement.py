@@ -11,9 +11,18 @@ class Announcement:
         "student": "学生",
     }
 
-    def __init__(self, aid=None, title=None, content=None, target_role="all",
-                 pinned=0, publisher_id=None, publisher_name="系统",
-                 created_at=None, updated_at=None):
+    def __init__(
+        self,
+        aid=None,
+        title=None,
+        content=None,
+        target_role="all",
+        pinned=0,
+        publisher_id=None,
+        publisher_name="系统",
+        created_at=None,
+        updated_at=None,
+    ):
         self.id = aid
         self.title = title
         self.content = content

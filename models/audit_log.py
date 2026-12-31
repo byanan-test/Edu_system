@@ -41,9 +41,20 @@ class AuditLog:
         "audit_logs": "操作日志",
     }
 
-    def __init__(self, log_id=None, user_id=None, username="", role="",
-                 action=None, resource="", resource_id="", detail="",
-                 status="success", ip="", created_at=None):
+    def __init__(
+        self,
+        log_id=None,
+        user_id=None,
+        username="",
+        role="",
+        action=None,
+        resource="",
+        resource_id="",
+        detail="",
+        status="success",
+        ip="",
+        created_at=None,
+    ):
         self.id = log_id
         self.user_id = user_id
         self.username = username or ""

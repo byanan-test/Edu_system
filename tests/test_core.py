@@ -86,8 +86,12 @@ class UserModelTests(unittest.TestCase):
 
     def test_user_dict_includes_binding(self):
         user = User(
-            uid=2, username="student01", display_name="学生01",
-            role="student", student_id=10, student_name="张三",
+            uid=2,
+            username="student01",
+            display_name="学生01",
+            role="student",
+            student_id=10,
+            student_name="张三",
             student_no="2026001",
         )
         data = web_app.user_to_dict(user)
@@ -105,22 +109,28 @@ class UserModelTests(unittest.TestCase):
 
     def test_build_user_accepts_status(self):
         builder = web_app.WebRequestHandler.build_user
-        user = builder(None, {
-            "username": "teacher02",
-            "display_name": "教师02",
-            "role": "teacher",
-            "password": "secret123",
-            "status": "disabled",
-        })
+        user = builder(
+            None,
+            {
+                "username": "teacher02",
+                "display_name": "教师02",
+                "role": "teacher",
+                "password": "secret123",
+                "status": "disabled",
+            },
+        )
         self.assertEqual(user.status, "disabled")
 
         with self.assertRaises(ValueError):
-            builder(None, {
-                "username": "teacher03",
-                "role": "teacher",
-                "password": "secret123",
-                "status": "unknown",
-            })
+            builder(
+                None,
+                {
+                    "username": "teacher03",
+                    "role": "teacher",
+                    "password": "secret123",
+                    "status": "unknown",
+                },
+            )
 
     def test_password_validation(self):
         self.assertEqual(web_app.validate_password("secret123"), "secret123")
@@ -129,76 +139,128 @@ class UserModelTests(unittest.TestCase):
 
     def test_non_student_role_clears_student_binding(self):
         builder = web_app.WebRequestHandler.build_user
-        user = builder(None, {
-            "username": "teacher01",
-            "display_name": "教师01",
-            "role": "teacher",
-            "password": "secret123",
-            "student_id": "10",
-        })
+        user = builder(
+            None,
+            {
+                "username": "teacher01",
+                "display_name": "教师01",
+                "role": "teacher",
+                "password": "secret123",
+                "student_id": "10",
+            },
+        )
         self.assertIsNone(user.student_id)
 
     def test_student_role_requires_binding(self):
         builder = web_app.WebRequestHandler.build_user
         with self.assertRaises(ValueError):
-            builder(None, {
-                "username": "student02",
-                "display_name": "学生02",
-                "role": "student",
-                "password": "secret123",
-            })
+            builder(
+                None,
+                {
+                    "username": "student02",
+                    "display_name": "学生02",
+                    "role": "student",
+                    "password": "secret123",
+                },
+            )
 
 
 class WebHelperTests(unittest.TestCase):
     def test_build_model_and_validation(self):
-        major = web_app.build_model("majors", {
-            "major_code": " CS ", "major_name": "计算机",
-            "department": "", "description": "",
-        })
+        major = web_app.build_model(
+            "majors",
+            {
+                "major_code": " CS ",
+                "major_name": "计算机",
+                "department": "",
+                "description": "",
+            },
+        )
         self.assertEqual(major.major_code, "CS")
         self.assertIsNone(major.department)
         self.assertEqual(major.description, "无")
 
-        student = web_app.build_model("students", {
-            "name": "张三", "gender": "男", "age": "20",
-            "phone": "13800000000", "major_id": 3,
-        })
+        student = web_app.build_model(
+            "students",
+            {
+                "name": "张三",
+                "gender": "男",
+                "age": "20",
+                "phone": "13800000000",
+                "major_id": 3,
+            },
+        )
         self.assertEqual(student.status, "在读")
 
         with self.assertRaises(ValueError):
-            web_app.build_model("students", {
-                "name": "", "gender": "男", "age": 20,
-                "phone": "1", "major_id": 1,
-            })
+            web_app.build_model(
+                "students",
+                {
+                    "name": "",
+                    "gender": "男",
+                    "age": 20,
+                    "phone": "1",
+                    "major_id": 1,
+                },
+            )
 
         with self.assertRaises(ValueError):
-            web_app.build_model("enrollments", {
-                "student_id": 1, "course_id": 2, "semester": "",
-            })
+            web_app.build_model(
+                "enrollments",
+                {
+                    "student_id": 1,
+                    "course_id": 2,
+                    "semester": "",
+                },
+            )
 
         with self.assertRaises(ValueError):
-            web_app.build_model("enrollments", {
-                "student_id": 1, "course_id": 2, "semester": "2026/2027-1",
-            })
+            web_app.build_model(
+                "enrollments",
+                {
+                    "student_id": 1,
+                    "course_id": 2,
+                    "semester": "2026/2027-1",
+                },
+            )
 
     def test_enrollment_status_auto_resolve(self):
-        enrollment = web_app.build_model("enrollments", {
-            "student_id": 1, "course_id": 2, "semester": "2026-2027-1",
-            "usual_score": "30", "exam_score": "40", "status": "已选课",
-        })
+        enrollment = web_app.build_model(
+            "enrollments",
+            {
+                "student_id": 1,
+                "course_id": 2,
+                "semester": "2026-2027-1",
+                "usual_score": "30",
+                "exam_score": "40",
+                "status": "已选课",
+            },
+        )
         self.assertEqual(enrollment.final_score, 37.0)
         self.assertEqual(enrollment.status, "不及格")
 
-        dropped = web_app.build_model("enrollments", {
-            "student_id": 1, "course_id": 2, "semester": "2026-2027-1",
-            "usual_score": "80", "exam_score": "90", "status": "已退课",
-        })
+        dropped = web_app.build_model(
+            "enrollments",
+            {
+                "student_id": 1,
+                "course_id": 2,
+                "semester": "2026-2027-1",
+                "usual_score": "80",
+                "exam_score": "90",
+                "status": "已退课",
+            },
+        )
         self.assertEqual(dropped.status, "已退课")
 
     def test_extract_filters(self):
-        filters = web_app.extract_filters("courses", {
-            "major_id": ["public"], "course_type": ["必修"], "unknown": ["x"],
-        })
+        filters = web_app.extract_filters(
+            "courses",
+            {
+                "major_id": ["public"],
+                "course_type": ["必修"],
+                "unknown": ["x"],
+            },
+        )
         self.assertEqual(filters, {"course_type": "必修", "public_only": "1"})
         self.assertEqual(
             web_app.extract_filters("students", {"major_id": ["2"], "status": [""]}),
@@ -206,31 +268,57 @@ class WebHelperTests(unittest.TestCase):
         )
 
     def test_export_rows(self):
-        headers, rows = web_app.build_export_rows("students", [
-            Student(
-                sid=1, student_no="S001", name="张三", gender="男", age=20,
-                phone="13800000000", status="在读", class_no="CS-1",
-                major_code="CS", description="无",
-            )
-        ])
+        headers, rows = web_app.build_export_rows(
+            "students",
+            [
+                Student(
+                    sid=1,
+                    student_no="S001",
+                    name="张三",
+                    gender="男",
+                    age=20,
+                    phone="13800000000",
+                    status="在读",
+                    class_no="CS-1",
+                    major_code="CS",
+                    description="无",
+                )
+            ],
+        )
         self.assertIn("major_code", headers)
         self.assertEqual(rows[0][0], "S001")
         self.assertEqual(rows[0][7], "CS")
 
-        headers, rows = web_app.build_export_rows("courses", [
-            Course(cid=1, course_no="CS-1", course_name="算法", credit=3.5,
-                   class_hours=48, course_type="必修", major_code="CS",
-                   description="无")
-        ])
+        headers, rows = web_app.build_export_rows(
+            "courses",
+            [
+                Course(
+                    cid=1,
+                    course_no="CS-1",
+                    course_name="算法",
+                    credit=3.5,
+                    class_hours=48,
+                    course_type="必修",
+                    major_code="CS",
+                    description="无",
+                )
+            ],
+        )
         self.assertEqual(headers[0], "course_no")
         self.assertEqual(rows[0][5], "CS")
 
     def test_import_payload(self):
         payload = web_app.build_student_import_payload(
             {
-                "student_no": "S001", "name": "张三", "gender": "男",
-                "age": "20", "phone": "138", "status": "",
-                "class_no": "CS-1", "major_code": "CS", "description": "",
+                "student_no": "S001",
+                "name": "张三",
+                "gender": "男",
+                "age": "20",
+                "phone": "138",
+                "status": "",
+                "class_no": "CS-1",
+                "major_code": "CS",
+                "description": "",
             },
             {"CS": 1},
             {"CS-1": 2},
@@ -240,14 +328,16 @@ class WebHelperTests(unittest.TestCase):
         self.assertEqual(payload["status"], "在读")
 
         with self.assertRaises(ValueError):
-            web_app.build_student_import_payload(
-                {"name": "张三", "major_code": "NOPE"}, {"CS": 1}, {}
-            )
+            web_app.build_student_import_payload({"name": "张三", "major_code": "NOPE"}, {"CS": 1}, {})
 
         course_payload = web_app.build_course_import_payload(
             {
-                "course_no": "C1", "course_name": "课程", "credit": "2",
-                "class_hours": "32", "course_type": "", "major_code": "",
+                "course_no": "C1",
+                "course_name": "课程",
+                "credit": "2",
+                "class_hours": "32",
+                "course_type": "",
+                "major_code": "",
             },
             {},
         )
@@ -282,25 +372,45 @@ class FakeCursor:
     def execute(self, sql, params=None):
         self.connection.executed.append((sql, params))
         if "AS major_count" in sql:
-            self.result = [{
-                "major_count": 2, "class_count": 3, "student_count": 4,
-                "course_count": 5, "enrollment_count": 6,
-            }]
+            self.result = [
+                {
+                    "major_count": 2,
+                    "class_count": 3,
+                    "student_count": 4,
+                    "course_count": 5,
+                    "enrollment_count": 6,
+                }
+            ]
         elif "GROUP BY semester" in sql:
-            self.result = [{
-                "semester": "2026-2027-1", "total": 2,
-                "avg_final": 80.5, "scored_count": 2, "pass_count": 2,
-            }]
+            self.result = [
+                {
+                    "semester": "2026-2027-1",
+                    "total": 2,
+                    "avg_final": 80.5,
+                    "scored_count": 2,
+                    "pass_count": 2,
+                }
+            ]
         elif "AS scored_count" in sql:
-            self.result = [{
-                "scored_count": 2, "avg_final": 80.5,
-                "max_final": 90, "min_final": 71, "pass_count": 2,
-            }]
+            self.result = [
+                {
+                    "scored_count": 2,
+                    "avg_final": 80.5,
+                    "max_final": 90,
+                    "min_final": 71,
+                    "pass_count": 2,
+                }
+            ]
         elif "AS seg_90" in sql:
-            self.result = [{
-                "seg_90": 1, "seg_80": 1, "seg_70": 0,
-                "seg_60": 0, "seg_fail": 0,
-            }]
+            self.result = [
+                {
+                    "seg_90": 1,
+                    "seg_80": 1,
+                    "seg_70": 0,
+                    "seg_60": 0,
+                    "seg_fail": 0,
+                }
+            ]
         elif "GROUP BY status" in sql:
             self.result = [{"label": "在读", "total": 4}]
         elif "GROUP BY COALESCE" in sql:
@@ -400,7 +510,10 @@ class PagedQueryTests(unittest.TestCase):
     def test_query_clamps_page_and_sort(self):
         db = FakeDB(total=5, rows=[])
         result = DummyDAO(db).query(
-            sort="bad; DROP TABLE demo", order="asc", page=9, page_size=10,
+            sort="bad; DROP TABLE demo",
+            order="asc",
+            page=9,
+            page_size=10,
         )
         self.assertEqual(result["page"], 1)
         list_sql, list_params = db.connection.executed[1]
@@ -414,7 +527,6 @@ class PagedQueryTests(unittest.TestCase):
         list_sql, list_params = db.connection.executed[1]
         self.assertNotIn("LIMIT", list_sql)
         self.assertEqual(list_params, ())
-
 
     def test_query_appends_extra_conditions(self):
         db = FakeDB(total=1, rows=[{"id": 1, "name": "A"}])
@@ -467,13 +579,9 @@ class TeacherScopeTests(unittest.TestCase):
             web_app.build_in_condition("s.class_id", [])
 
     def test_scope_for_non_teacher_and_unbound_teacher(self):
-        self.assertIsNone(
-            web_app.get_teacher_class_ids(FakeDB(), {"role": "admin"})
-        )
+        self.assertIsNone(web_app.get_teacher_class_ids(FakeDB(), {"role": "admin"}))
         self.assertEqual(
-            web_app.get_teacher_class_ids(
-                FakeDB(), {"role": "teacher", "teacher_id": None}
-            ),
+            web_app.get_teacher_class_ids(FakeDB(), {"role": "teacher", "teacher_id": None}),
             [],
         )
 
@@ -489,9 +597,7 @@ class TeacherScopeTests(unittest.TestCase):
         original = web_app.TeacherDAO
         web_app.TeacherDAO = FakeTeacherDAO
         try:
-            ids = web_app.get_teacher_class_ids(
-                FakeDB(), {"role": "teacher", "teacher_id": 7}
-            )
+            ids = web_app.get_teacher_class_ids(FakeDB(), {"role": "teacher", "teacher_id": 7})
         finally:
             web_app.TeacherDAO = original
         self.assertEqual(ids, [11, 12])
@@ -517,7 +623,9 @@ class LoginRateLimiterTests(unittest.TestCase):
     def test_locks_after_max_failures_and_unlocks(self):
         now = [1000.0]
         limiter = LoginRateLimiter(
-            max_attempts=3, window_seconds=60, lock_seconds=120,
+            max_attempts=3,
+            window_seconds=60,
+            lock_seconds=120,
             clock=lambda: now[0],
         )
         key = login_rate_key("127.0.0.1", "Admin")
@@ -534,7 +642,9 @@ class LoginRateLimiterTests(unittest.TestCase):
     def test_reset_clears_failures(self):
         now = [50.0]
         limiter = LoginRateLimiter(
-            max_attempts=2, window_seconds=60, lock_seconds=30,
+            max_attempts=2,
+            window_seconds=60,
+            lock_seconds=30,
             clock=lambda: now[0],
         )
         key = login_rate_key("127.0.0.1", "admin")
@@ -547,7 +657,9 @@ class LoginRateLimiterTests(unittest.TestCase):
     def test_window_expires_and_prune(self):
         now = [10.0]
         limiter = LoginRateLimiter(
-            max_attempts=2, window_seconds=10, lock_seconds=30,
+            max_attempts=2,
+            window_seconds=10,
+            lock_seconds=30,
             clock=lambda: now[0],
         )
         key = "ip|user"
@@ -591,20 +703,33 @@ class AnnouncementTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             web_app.build_announcement({"title": "标题", "content": " "})
         with self.assertRaises(ValueError):
-            web_app.build_announcement({
-                "title": "标题", "content": "正文", "target_role": "guest",
-            })
+            web_app.build_announcement(
+                {
+                    "title": "标题",
+                    "content": "正文",
+                    "target_role": "guest",
+                }
+            )
         with self.assertRaises(ValueError):
-            web_app.build_announcement({
-                "title": "标题", "content": "正文", "pinned": "maybe",
-            })
+            web_app.build_announcement(
+                {
+                    "title": "标题",
+                    "content": "正文",
+                    "pinned": "maybe",
+                }
+            )
         with self.assertRaises(ValueError):
             web_app.build_announcement({"title": "x" * 101, "content": "正文"})
 
     def test_build_announcement_edit_keeps_publisher_and_target(self):
         existing = Announcement(
-            aid=5, title="旧标题", content="旧内容", target_role="teacher",
-            pinned=1, publisher_id=2, publisher_name="王老师",
+            aid=5,
+            title="旧标题",
+            content="旧内容",
+            target_role="teacher",
+            pinned=1,
+            publisher_id=2,
+            publisher_name="王老师",
         )
         updated = web_app.build_announcement(
             {"title": "新标题", "content": "新内容", "pinned": "0"},
@@ -629,10 +754,15 @@ class AnnouncementTests(unittest.TestCase):
 
     def test_announcement_dao_maps_rows(self):
         row = {
-            "id": 3, "title": "选课通知", "content": "请按时选课",
-            "target_role": "student", "pinned": 1,
-            "publisher_id": 1, "publisher_name": "管理员",
-            "created_at": None, "updated_at": None,
+            "id": 3,
+            "title": "选课通知",
+            "content": "请按时选课",
+            "target_role": "student",
+            "pinned": 1,
+            "publisher_id": 1,
+            "publisher_name": "管理员",
+            "created_at": None,
+            "updated_at": None,
         }
         result = AnnouncementDAO(FakeDB(total=1, rows=[row])).query(page_size=10)
         item = result["items"][0]
@@ -644,9 +774,15 @@ class AnnouncementTests(unittest.TestCase):
 class AuditLogTests(unittest.TestCase):
     def test_labels_and_truncation(self):
         entry = AuditLog(
-            log_id=1, username="admin", role="admin", action="login_failed",
-            resource="users", resource_id=8, detail="x" * 300,
-            status="failed", ip="127.0.0.1",
+            log_id=1,
+            username="admin",
+            role="admin",
+            action="login_failed",
+            resource="users",
+            resource_id=8,
+            detail="x" * 300,
+            status="failed",
+            ip="127.0.0.1",
         )
         self.assertEqual(entry.action_label, "登录失败")
         self.assertEqual(entry.status_label, "失败")
@@ -657,10 +793,14 @@ class AuditLogTests(unittest.TestCase):
         self.assertEqual(AuditLog().role_label, "—")
 
     def test_audit_to_dict(self):
-        data = web_app.audit_to_dict(AuditLog(
-            log_id=2, action="export", resource="students",
-            status="success",
-        ))
+        data = web_app.audit_to_dict(
+            AuditLog(
+                log_id=2,
+                action="export",
+                resource="students",
+                status="success",
+            )
+        )
         self.assertEqual(data["id"], 2)
         self.assertEqual(data["action_label"], "导出")
         self.assertEqual(data["resource_label"], "学生")
@@ -668,8 +808,13 @@ class AuditLogTests(unittest.TestCase):
     def test_audit_dao_add_truncates_and_passes_params(self):
         db = FakeDB()
         entry = AuditLog(
-            user_id=1, username="admin", role="admin", action="create",
-            resource="students", resource_id=12, detail="y" * 300,
+            user_id=1,
+            username="admin",
+            role="admin",
+            action="create",
+            resource="students",
+            resource_id=12,
+            detail="y" * 300,
             ip="127.0.0.1",
         )
         AuditDAO(db).add(entry)
@@ -681,10 +826,17 @@ class AuditLogTests(unittest.TestCase):
 
     def test_audit_dao_query_maps_rows(self):
         row = {
-            "id": 7, "user_id": 1, "username": "admin", "role": "admin",
-            "action": "login", "resource": "users", "resource_id": "1",
-            "detail": "登录成功", "status": "success",
-            "ip": "127.0.0.1", "created_at": None,
+            "id": 7,
+            "user_id": 1,
+            "username": "admin",
+            "role": "admin",
+            "action": "login",
+            "resource": "users",
+            "resource_id": "1",
+            "detail": "登录成功",
+            "status": "success",
+            "ip": "127.0.0.1",
+            "created_at": None,
         }
         result = AuditDAO(FakeDB(total=1, rows=[row])).query(page_size=10)
         item = result["items"][0]
@@ -737,27 +889,33 @@ class EnrollmentWindowTests(unittest.TestCase):
             normalize_datetime_text("明天", "开始时间")
 
     def test_validate_window_settings(self):
-        settings = validate_window_settings({
-            "enrollment_open": "true",
-            "enrollment_semester": "2026-2027-1",
-            "enrollment_start": "2026-12-01 08:00",
-            "enrollment_end": "2026-12-31T23:59",
-        })
+        settings = validate_window_settings(
+            {
+                "enrollment_open": "true",
+                "enrollment_semester": "2026-2027-1",
+                "enrollment_start": "2026-12-01 08:00",
+                "enrollment_end": "2026-12-31T23:59",
+            }
+        )
         self.assertEqual(settings["enrollment_open"], "1")
         self.assertEqual(settings["enrollment_start"], "2026-12-01T08:00")
         self.assertEqual(settings["enrollment_end"], "2026-12-31T23:59")
 
         with self.assertRaises(ValueError):
-            validate_window_settings({
-                "enrollment_open": "1",
-                "enrollment_start": "2026-12-31T08:00",
-                "enrollment_end": "2026-12-31T08:00",
-            })
+            validate_window_settings(
+                {
+                    "enrollment_open": "1",
+                    "enrollment_start": "2026-12-31T08:00",
+                    "enrollment_end": "2026-12-31T08:00",
+                }
+            )
         with self.assertRaises(ValueError):
-            validate_window_settings({
-                "enrollment_open": "1",
-                "enrollment_semester": "2026-1",
-            })
+            validate_window_settings(
+                {
+                    "enrollment_open": "1",
+                    "enrollment_semester": "2026-1",
+                }
+            )
 
     def test_evaluate_window_states(self):
         closed = evaluate_window({}, now=datetime(2026, 12, 31, 10, 0))
@@ -765,26 +923,35 @@ class EnrollmentWindowTests(unittest.TestCase):
         self.assertIn("尚未开放", closed["message"])
         self.assertEqual(closed["semester"], "2026-2027-1")
 
-        opened = evaluate_window({
-            "enrollment_open": "1",
-            "enrollment_semester": "2026-2027-1",
-            "enrollment_start": "2026-12-01T08:00",
-            "enrollment_end": "2027-01-15T18:00",
-        }, now=datetime(2026, 12, 31, 10, 0))
+        opened = evaluate_window(
+            {
+                "enrollment_open": "1",
+                "enrollment_semester": "2026-2027-1",
+                "enrollment_start": "2026-12-01T08:00",
+                "enrollment_end": "2027-01-15T18:00",
+            },
+            now=datetime(2026, 12, 31, 10, 0),
+        )
         self.assertTrue(opened["open"])
         self.assertIn("进行中", opened["message"])
 
-        before = evaluate_window({
-            "enrollment_open": "1",
-            "enrollment_start": "2027-01-01T08:00",
-        }, now=datetime(2026, 12, 31, 10, 0))
+        before = evaluate_window(
+            {
+                "enrollment_open": "1",
+                "enrollment_start": "2027-01-01T08:00",
+            },
+            now=datetime(2026, 12, 31, 10, 0),
+        )
         self.assertFalse(before["open"])
         self.assertIn("将于", before["message"])
 
-        after = evaluate_window({
-            "enrollment_open": "1",
-            "enrollment_end": "2026-12-30T18:00",
-        }, now=datetime(2026, 12, 31, 10, 0))
+        after = evaluate_window(
+            {
+                "enrollment_open": "1",
+                "enrollment_end": "2026-12-30T18:00",
+            },
+            now=datetime(2026, 12, 31, 10, 0),
+        )
         self.assertFalse(after["open"])
         self.assertIn("已于", after["message"])
 
@@ -797,10 +964,12 @@ class EnrollmentWindowTests(unittest.TestCase):
 
 class SettingsDAOTests(unittest.TestCase):
     def test_get_window_settings_merges_defaults(self):
-        db = FakeDB(rows=[
-            {"setting_key": "enrollment_open", "setting_value": "1"},
-            {"setting_key": "enrollment_semester", "setting_value": "2026-2027-1"},
-        ])
+        db = FakeDB(
+            rows=[
+                {"setting_key": "enrollment_open", "setting_value": "1"},
+                {"setting_key": "enrollment_semester", "setting_value": "2026-2027-1"},
+            ]
+        )
         settings = SettingsDAO(db).get_window_settings()
         self.assertEqual(settings["enrollment_open"], "1")
         self.assertEqual(settings["enrollment_semester"], "2026-2027-1")
@@ -809,12 +978,14 @@ class SettingsDAOTests(unittest.TestCase):
     def test_set_window_settings_validates_and_writes(self):
         db = FakeDB()
         dao = SettingsDAO(db)
-        saved = dao.set_window_settings({
-            "enrollment_open": "1",
-            "enrollment_semester": "2026-2027-1",
-            "enrollment_start": "2026-12-01T08:00",
-            "enrollment_end": "2026-12-31T18:00",
-        })
+        saved = dao.set_window_settings(
+            {
+                "enrollment_open": "1",
+                "enrollment_semester": "2026-2027-1",
+                "enrollment_start": "2026-12-01T08:00",
+                "enrollment_end": "2026-12-31T18:00",
+            }
+        )
         self.assertEqual(saved["enrollment_open"], "1")
         sql, params = db.connection.executed[0]
         self.assertIn("INSERT INTO system_settings", sql)
@@ -839,21 +1010,34 @@ class ExportRowsTests(unittest.TestCase):
     def test_build_transcript_export(self):
         transcript = {
             "student": {
-                "student_no": "2026001", "name": "张三", "gender": "男",
-                "class_name": "计科1班", "major_name": "计算机科学与技术",
+                "student_no": "2026001",
+                "name": "张三",
+                "gender": "男",
+                "class_name": "计科1班",
+                "major_name": "计算机科学与技术",
                 "status": "在读",
             },
-            "records": [{
-                "semester": "2026-2027-1", "course_no": "CS101",
-                "course_name": "程序设计", "credit": 3.0,
-                "course_type": "必修", "usual_score": 85.0,
-                "exam_score": 90.0, "final_score": 88.5, "gpa": 3.7,
-                "status": "已完成",
-            }],
+            "records": [
+                {
+                    "semester": "2026-2027-1",
+                    "course_no": "CS101",
+                    "course_name": "程序设计",
+                    "credit": 3.0,
+                    "course_type": "必修",
+                    "usual_score": 85.0,
+                    "exam_score": 90.0,
+                    "final_score": 88.5,
+                    "gpa": 3.7,
+                    "status": "已完成",
+                }
+            ],
             "summary": {
-                "total_courses": 1, "passed_courses": 1,
-                "earned_credits": 3.0, "attempted_credits": 3.0,
-                "average_score": 88.5, "gpa": 3.7,
+                "total_courses": 1,
+                "passed_courses": 1,
+                "earned_credits": 3.0,
+                "attempted_credits": 3.0,
+                "average_score": 88.5,
+                "gpa": 3.7,
             },
         }
         headers, rows = build_transcript_export(transcript)
@@ -868,15 +1052,27 @@ class ExportRowsTests(unittest.TestCase):
     def test_build_audit_export_rows(self):
         items = [
             AuditLog(
-                log_id=3, username="admin", role="admin", action="export",
-                resource="students", resource_id="", detail="导出学生 2 条",
-                status="success", ip="127.0.0.1",
+                log_id=3,
+                username="admin",
+                role="admin",
+                action="export",
+                resource="students",
+                resource_id="",
+                detail="导出学生 2 条",
+                status="success",
+                ip="127.0.0.1",
                 created_at=datetime(2026, 12, 31, 9, 0, 0),
             ),
             AuditLog(
-                log_id=4, username="guest", role="", action="login_failed",
-                resource="users", detail="密码错误", status="failed",
-                ip="10.0.0.1", created_at=None,
+                log_id=4,
+                username="guest",
+                role="",
+                action="login_failed",
+                resource="users",
+                detail="密码错误",
+                status="failed",
+                ip="10.0.0.1",
+                created_at=None,
             ),
         ]
         headers, rows = build_audit_export_rows(items)

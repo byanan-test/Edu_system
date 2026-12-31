@@ -58,17 +58,20 @@ class AuditDAO(PagedQueryMixin):
         connection = self.db.connect_database()
         try:
             with connection.cursor() as cursor:
-                cursor.execute(sql, (
-                    entry.user_id,
-                    entry.username or "",
-                    entry.role or "",
-                    entry.action,
-                    entry.resource or "",
-                    entry.resource_id or "",
-                    detail,
-                    entry.status or "success",
-                    entry.ip or "",
-                ))
+                cursor.execute(
+                    sql,
+                    (
+                        entry.user_id,
+                        entry.username or "",
+                        entry.role or "",
+                        entry.action,
+                        entry.resource or "",
+                        entry.resource_id or "",
+                        detail,
+                        entry.status or "success",
+                        entry.ip or "",
+                    ),
+                )
                 entry.id = cursor.lastrowid
             connection.commit()
             return entry.id

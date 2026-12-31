@@ -29,15 +29,13 @@ from web.web_helpers import (
 class ResourcesMixin:
     """管理员/教师通用接口：看板、成绩单、选课设置、模拟数据与业务表 CRUD。"""
 
-    def handle_mock_seed(self, db, current_user):
-        """生成 100 名模拟学生及对应选课成绩（仅管理员）。"""
-        if current_user.get("role") != "admin":
-            self.send_json(403, {"error": "只有管理员可以生成模拟数据。"})
-            return
+    def api_mock_seed(self, ctx):
+        """生成 100 名模拟学生及对应选课成绩；访问角色由路由表限制为管理员。"""
+        db = ctx.db
         result = seed_mock_data(db, count=100)
         self.audit(
             db,
-            current_user,
+            ctx.user,
             "seed",
             "students",
             None,
@@ -47,12 +45,10 @@ class ResourcesMixin:
         )
         self.send_json(200, result)
 
-    def handle_enrollment_settings(self, db, method, current_user):
-        """选课时间窗设置读写（仅管理员）。"""
-        if current_user.get("role") != "admin":
-            self.send_json(403, {"error": "只有管理员可以配置选课时间窗。"})
-            return
-        if method == "GET":
+    def api_enrollment_settings(self, ctx):
+        """选课时间窗设置读写；访问角色由路由表限制为管理员。"""
+        db = ctx.db
+        if ctx.method == "GET":
             settings = SettingsDAO(db).get_window_settings()
             self.send_json(
                 200,
@@ -62,12 +58,12 @@ class ResourcesMixin:
                 },
             )
             return
-        if method == "PUT":
+        if ctx.method == "PUT":
             data = self.read_json()
             settings = SettingsDAO(db).set_window_settings(data)
             self.audit(
                 db,
-                current_user,
+                ctx.user,
                 "update",
                 "settings",
                 None,
@@ -86,28 +82,26 @@ class ResourcesMixin:
             return
         self.send_json(405, {"error": "不支持的请求方法。"})
 
-    def handle_stats(self, db, current_user):
-        """数据看板汇总指标（仅管理员）。"""
-        if current_user.get("role") != "admin":
-            self.send_json(403, {"error": "教师账号暂不开放全校统计概览。"})
-            return
-        self.send_json(200, StatsDAO(db).get_summary())
+    def api_stats(self, ctx):
+        """数据看板汇总指标；访问角色由路由表限制为管理员。"""
+        self.send_json(200, StatsDAO(ctx.db).get_summary())
 
-    def _load_transcript(self, db, query, role, teacher_class_ids, denied_message):
+    def _load_transcript(self, ctx, denied_message):
         """按查询参数加载成绩单，并处理教师只能查看授权班级的限制。
 
         返回 (student_id, transcript)；失败时已输出错误响应并返回 None。
         """
-        student_id_text = query.get("student_id", [""])[0].strip()
+        db = ctx.db
+        student_id_text = ctx.query.get("student_id", [""])[0].strip()
         if not student_id_text:
             raise ValueError("请选择学生。")
         student_id = parse_int(student_id_text, "学生")
-        if role == "teacher":
+        if ctx.role == "teacher":
             student = StudentDAO(db).get_by_id(student_id)
             if student is None:
                 self.send_json(404, {"error": "学生不存在。"})
                 return None
-            if student.class_id not in teacher_class_ids:
+            if student.class_id not in ctx.teacher_class_ids:
                 self.send_json(403, {"error": denied_message})
                 return None
         transcript = TranscriptDAO(db).get_transcript(student_id)
@@ -116,24 +110,24 @@ class ResourcesMixin:
             return None
         return student_id, transcript
 
-    def handle_transcript(self, db, query, current_user, role, teacher_class_ids):
+    def api_transcript(self, ctx):
         """查看学生成绩单。"""
-        loaded = self._load_transcript(db, query, role, teacher_class_ids, "不能查看未授权班级的成绩单。")
+        loaded = self._load_transcript(ctx, "不能查看未授权班级的成绩单。")
         if loaded is None:
             return
         _, transcript = loaded
         self.send_json(200, transcript)
 
-    def handle_transcript_export(self, db, query, current_user, role, teacher_class_ids):
+    def api_transcript_export(self, ctx):
         """导出学生成绩单 CSV。"""
-        loaded = self._load_transcript(db, query, role, teacher_class_ids, "不能导出未授权班级的成绩单。")
+        loaded = self._load_transcript(ctx, "不能导出未授权班级的成绩单。")
         if loaded is None:
             return
         student_id, transcript = loaded
         headers, rows = build_transcript_export(transcript)
         self.audit(
-            db,
-            current_user,
+            ctx.db,
+            ctx.user,
             "export",
             "transcripts",
             student_id,
@@ -141,8 +135,11 @@ class ResourcesMixin:
         )
         self.send_csv("transcript.csv", headers, rows)
 
-    def handle_options(self, db, role, teacher_class_ids):
+    def _send_options(self, ctx):
         """返回筛选下拉框所需的选项数据；教师仅能看到授权班级相关选项。"""
+        db = ctx.db
+        role = ctx.role
+        teacher_class_ids = ctx.teacher_class_ids
         class_dao = ClassDAO(db)
         student_dao = StudentDAO(db)
         class_items = class_dao.get_all()
@@ -162,18 +159,35 @@ class ResourcesMixin:
             },
         )
 
-    def handle_resource_crud(
-        self,
-        db,
-        method,
-        query,
-        parts,
-        current_user,
-        role,
-        teacher_class_ids,
-        teacher_scope_conditions,
-    ):
+    def api_resource_crud(self, ctx):
         """通用业务表接口：/api/<resource>[/<id>] 的查询、新增、修改与删除。"""
+        db = ctx.db
+        method = ctx.method
+        query = ctx.query
+        parts = ctx.parts
+        current_user = ctx.user
+        role = ctx.role
+
+        # 写入限制：只读角色一律拒绝；教师只能维护授权班级的学生与选课成绩
+        if method != "GET":
+            if role not in ("admin", "teacher"):
+                self.send_json(
+                    403,
+                    {
+                        "error": "当前账号为只读角色，不能执行新增、修改或删除操作。",
+                    },
+                )
+                return
+            write_resource = parts[1] if len(parts) >= 2 else ""
+            if role == "teacher" and write_resource not in TEACHER_WRITABLE_RESOURCES:
+                self.send_json(
+                    403,
+                    {
+                        "error": "教师只能维护授权班级的学生与选课成绩。",
+                    },
+                )
+                return
+
         if len(parts) < 2:
             self.send_json(404, {"error": "接口路径不正确。"})
             return
@@ -185,7 +199,7 @@ class ResourcesMixin:
             return
 
         if resource == "options" and method == "GET":
-            self.handle_options(db, role, teacher_class_ids)
+            self._send_options(ctx)
             return
 
         if resource not in RESOURCE_DAO:
@@ -195,6 +209,15 @@ class ResourcesMixin:
         if role == "teacher" and resource == "teachers":
             self.send_json(403, {"error": "只有管理员可以管理教师档案。"})
             return
+
+        teacher_class_ids = ctx.teacher_class_ids
+        teacher_scope_conditions = None
+        if role == "teacher":
+            if teacher_class_ids:
+                student_condition, student_params = build_in_condition("s.class_id", teacher_class_ids)
+                teacher_scope_conditions = [(student_condition, student_params)]
+            else:
+                teacher_scope_conditions = []
 
         dao_class = RESOURCE_DAO[resource]
         dao = dao_class(db)

@@ -66,7 +66,7 @@ python seed_mock_data.py
 python -m unittest discover -s tests -v
 ```
 
-默认测试不依赖真实 MySQL，覆盖核心逻辑单元测试与 HTTP 层冒烟测试：成绩计算与状态判定、密码哈希、成绩单绩点、分页筛选排序、统计聚合、CSV 导入导出与成绩单/审计导出辅助、教学公告校验、审计日志标签与截断、登录限流、选课时间窗、安全响应头、内存会话生命周期（创建/滑动过期/按用户失效/资料刷新）、HTTP 路由与请求体校验、角色权限（管理员接口限制、教师授权范围）等。
+默认测试不依赖真实 MySQL，覆盖核心逻辑单元测试、路由表单元测试与 HTTP 层冒烟测试：成绩计算与状态判定、密码哈希、成绩单绩点、分页筛选排序、统计聚合、CSV 导入导出与成绩单/审计导出辅助、教学公告校验、审计日志标签与截断、登录限流、选课时间窗、安全响应头、内存会话生命周期（创建/滑动过期/按用户失效/资料刷新）、路由表匹配与角色过滤、HTTP 请求体校验、角色权限（管理员接口限制、教师授权范围、学生接口边界）等。
 
 查看测试覆盖率（需先安装 `requirements-dev.txt` 中的 coverage）：
 
@@ -149,8 +149,9 @@ python -m ruff check .
 | `dao/*_dao.py` | 各业务模块数据访问对象（学生、班级、课程、专业、选课、教师、用户、公告、审计） |
 | `dao/stats_dao.py`、`dao/transcript_dao.py`、`dao/settings_dao.py` | 数据看板统计、成绩单聚合与绩点、系统设置读写 |
 | **web/** | Web 层（后端 + 前端静态资源） |
-| `web/web_app.py` | 路由分发、静态页面响应、异常到 HTTP 状态码映射与服务启动入口 |
-| `web/handlers/` | 接口 Mixin：`auth`（登录/退出/改密）、`student`（学生端）、`users`、`announcements`、`transfer`（导入导出/审计）、`resources`（看板/成绩单/选课设置/通用 CRUD）、`base`（响应/会话/审计基础设施） |
+| `web/web_app.py` | 静态页面响应、按路由表分发请求、异常到 HTTP 状态码映射与服务启动入口 |
+| `web/routing.py` | 显式路由表：接口的 HTTP 方法、路径模板、处理函数与角色策略；请求上下文 `RequestContext` |
+| `web/handlers/` | 接口 Mixin：`auth`（登录/退出/改密）、`system`（公开配置）、`student`（学生端）、`users`、`announcements`、`transfer`（导入导出/审计）、`resources`（看板/成绩单/选课设置/通用 CRUD）、`base`（响应/会话/审计基础设施） |
 | `web/sessions.py` | 内存会话表：创建、滑动过期、按用户失效与资料刷新 |
 | `web/permissions.py` | 教师授权班级范围查询 |
 | `web/validators.py` | 账号构建校验、专业引用校验与选课约束校验 |
@@ -160,7 +161,8 @@ python -m ruff check .
 | `web/index.html`、`web/app.js`、`web/styles.css` | 前端页面与静态资源 |
 | **tests/** | 测试 |
 | `tests/test_core.py` | 核心逻辑单元测试（不依赖 MySQL） |
-| `tests/test_http.py` | HTTP 层冒烟测试（临时端口、安全响应头、参数校验） |
+| `tests/test_routing.py` | 路由表单元测试（路径模板、角色过滤、请求上下文） |
+| `tests/test_http.py` | HTTP 层冒烟测试（临时端口、安全响应头、参数校验、角色策略） |
 | `tests/test_mysql_integration.py` | 可选 MySQL 集成测试（临时测试库） |
 | **配置** | |
 | `pyproject.toml` / `requirements-dev.txt` | ruff 代码检查配置与开发依赖 |

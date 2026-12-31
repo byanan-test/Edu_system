@@ -1,8 +1,9 @@
 """教务管理系统 Web Demo 后端入口。
 
 使用 Python 标准库提供 HTTP 服务，复用已有 DAO 和 MySQL 表结构。
-本模块只负责：路由分发、静态页面响应、异常到 HTTP 状态码的映射以及服务启动；
-各领域接口已拆分到 web/handlers/ 下的 Mixin，公共校验、会话、权限与序列化
+API 接口的路径、方法与角色策略集中声明在 web/routing.py 的 ROUTES 路由表中；
+本模块只负责：静态页面响应、按路由表分发请求、异常到 HTTP 状态码的映射以及服务启动。
+各领域处理函数位于 web/handlers/ 下的 Mixin，公共校验、会话、权限与序列化
 辅助分别位于 web_helpers / sessions / permissions / validators。
 """
 
@@ -26,16 +27,17 @@ from csv_transfer import (
     build_export_rows,
     build_student_import_payload,
 )
-from db_config import DB_CONFIG, DB_NAME
 from web.constants import RESOURCE_DAO, RESOURCE_LABELS, TEACHER_WRITABLE_RESOURCES
 from web.handlers.announcements import AnnouncementsMixin
 from web.handlers.auth import LOGIN_LIMITER, AuthMixin
 from web.handlers.base import WEB_DIR, BaseHandler
 from web.handlers.resources import ResourcesMixin
 from web.handlers.student import StudentPortalMixin
+from web.handlers.system import SystemMixin
 from web.handlers.transfer import TransferMixin
 from web.handlers.users import UsersMixin
 from web.permissions import get_teacher_class_ids
+from web.routing import RequestContext, find_public_route, match_route
 from web.sessions import (
     SESSIONS,
     SESSION_TTL,
@@ -108,9 +110,18 @@ __all__ = [
     "validate_password",
 ]
 
+# 静态页面与资源：路径 -> (web/ 下的文件名, Content-Type)
+STATIC_ROUTES = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+    "/app.js": ("app.js", "application/javascript; charset=utf-8"),
+}
+
 
 class WebRequestHandler(
     AuthMixin,
+    SystemMixin,
     StudentPortalMixin,
     UsersMixin,
     AnnouncementsMixin,
@@ -118,233 +129,42 @@ class WebRequestHandler(
     ResourcesMixin,
     BaseHandler,
 ):
-    """处理静态页面和 JSON API 请求；各领域接口由 Mixin 提供。"""
+    """处理静态页面和 JSON API 请求；API 分发由 web.routing.ROUTES 路由表驱动。"""
 
     def do_GET(self):
         parsed = urlparse(self.path)
-        path = parsed.path
-
-        if path == "/" or path == "/index.html":
-            self.send_static_file("index.html", "text/html; charset=utf-8")
+        static = STATIC_ROUTES.get(parsed.path)
+        if static is not None:
+            self.send_static_file(*static)
             return
-        if path == "/styles.css":
-            self.send_static_file("styles.css", "text/css; charset=utf-8")
+        if parsed.path.startswith("/api/"):
+            self.handle_api("GET", parsed.path, parse_qs(parsed.query))
             return
-        if path == "/app.js":
-            self.send_static_file("app.js", "application/javascript; charset=utf-8")
-            return
-        if path == "/api/config":
-            self.send_json(
-                200,
-                {
-                    "host": DB_CONFIG["host"],
-                    "port": DB_CONFIG["port"],
-                    "user": DB_CONFIG["user"],
-                    "database": DB_NAME,
-                },
-            )
-            return
-
-        if path.startswith("/api/"):
-            self.handle_api("GET", path, parse_qs(parsed.query))
-            return
-
         self.send_json(404, {"error": "接口或页面不存在。"})
 
     def do_POST(self):
-        path = urlparse(self.path).path
-        if path.startswith("/api/"):
-            self.handle_api("POST", path, {})
-        else:
-            self.send_json(404, {"error": "接口不存在。"})
+        self.dispatch_bodyless("POST")
 
     def do_PUT(self):
-        path = urlparse(self.path).path
-        if path.startswith("/api/"):
-            self.handle_api("PUT", path, {})
-        else:
-            self.send_json(404, {"error": "接口不存在。"})
+        self.dispatch_bodyless("PUT")
 
     def do_DELETE(self):
+        self.dispatch_bodyless("DELETE")
+
+    def dispatch_bodyless(self, method):
+        """POST/PUT/DELETE 没有查询参数，统一交给 handle_api。"""
         path = urlparse(self.path).path
         if path.startswith("/api/"):
-            self.handle_api("DELETE", path, {})
+            self.handle_api(method, path, {})
         else:
             self.send_json(404, {"error": "接口不存在。"})
 
     def handle_api(self, method, path, query):
-        """统一处理 /api/<resource>/<id> 形式的接口。"""
-        parts = [part for part in path.split("/") if part]
-
+        """建立请求上下文、按路由表分发，并统一把异常映射为 HTTP 状态码。"""
+        parts = tuple(part for part in path.split("/") if part)
+        ctx = RequestContext(method, path, parts, query)
         try:
-            # 登录不需要已有会话；数据库连接密码与应用账号密码分开校验。
-            if method == "POST" and path == "/api/login":
-                self.api_login()
-                return
-
-            token, session = self.get_session()
-            if session is None:
-                self.send_json(401, {"error": "登录已失效或会话已过期，请重新登录。"})
-                return
-
-            db = session["db"]
-            current_user = session["user"]
-            role = current_user.get("role")
-
-            if method == "POST" and path == "/api/logout":
-                self.api_logout(db, current_user, token)
-                return
-
-            if method == "GET" and path == "/api/me":
-                self.api_me(current_user)
-                return
-
-            if method == "POST" and path == "/api/my/password":
-                self.api_change_password(db, current_user, token)
-                return
-
-            if len(parts) >= 2 and parts[1] == "announcements":
-                self.handle_announcements(db, method, parts, query, current_user)
-                return
-
-            if role == "student":
-                self.handle_student_api(db, method, path, parts, query, current_user)
-                return
-
-            if method == "POST" and path == "/api/mock/seed":
-                self.handle_mock_seed(db, current_user)
-                return
-
-            if len(parts) >= 2 and parts[1] == "users":
-                if role != "admin":
-                    self.send_json(403, {"error": "只有管理员可以管理用户账号。"})
-                    return
-                self.handle_users(db, method, parts, query, current_user, token)
-                return
-
-            if len(parts) >= 2 and parts[1] == "audit-logs":
-                if method != "GET":
-                    self.send_json(405, {"error": "操作日志仅支持查询。"})
-                    return
-                if role != "admin":
-                    self.send_json(403, {"error": "只有管理员可以查看操作日志。"})
-                    return
-                if len(parts) >= 3 and parts[2] == "export":
-                    self.handle_audit_export(db, query, current_user)
-                    return
-                self.handle_audit_logs(db, query)
-                return
-
-            if len(parts) >= 2 and parts[1] == "enrollment-settings":
-                self.handle_enrollment_settings(db, method, current_user)
-                return
-
-            teacher_class_ids = get_teacher_class_ids(db, current_user)
-            teacher_scope_conditions = None
-            if role == "teacher":
-                if teacher_class_ids:
-                    student_condition, student_params = build_in_condition("s.class_id", teacher_class_ids)
-                    teacher_scope_conditions = [(student_condition, student_params)]
-                else:
-                    teacher_scope_conditions = []
-
-            if len(parts) >= 4 and parts[1] == "teachers" and parts[3] == "classes":
-                if role != "admin":
-                    self.send_json(403, {"error": "只有管理员可以分配教师班级。"})
-                    return
-                teacher_id = parse_int(parts[2], "教师编号")
-                self.handle_teacher_classes(db, method, teacher_id, current_user=current_user)
-                return
-
-            if method != "GET":
-                if role not in ("admin", "teacher"):
-                    self.send_json(
-                        403,
-                        {
-                            "error": "当前账号为只读角色，不能执行新增、修改或删除操作。",
-                        },
-                    )
-                    return
-                if role == "teacher":
-                    write_resource = parts[1] if len(parts) >= 2 else ""
-                    is_scoped_item_write = write_resource in TEACHER_WRITABLE_RESOURCES and method in (
-                        "POST",
-                        "PUT",
-                        "DELETE",
-                    )
-                    if not is_scoped_item_write:
-                        self.send_json(
-                            403,
-                            {
-                                "error": "教师只能维护授权班级的学生与选课成绩。",
-                            },
-                        )
-                        return
-
-            if method == "GET" and path.startswith("/api/export/"):
-                resource = parts[2] if len(parts) > 2 else ""
-                if resource not in RESOURCE_DAO:
-                    raise ValueError("不支持导出该模块。")
-                if role == "teacher" and resource not in TEACHER_WRITABLE_RESOURCES:
-                    self.send_json(403, {"error": "教师不能导出该模块。"})
-                    return
-                export_conditions = None
-                if role == "teacher":
-                    if not teacher_class_ids:
-                        export_conditions = [("1 = 0", [])]
-                    elif resource in ("students", "enrollments"):
-                        condition, params = build_in_condition("s.class_id", teacher_class_ids)
-                        export_conditions = [(condition, params)]
-                self.handle_export(
-                    db,
-                    resource,
-                    query,
-                    export_conditions,
-                    current_user=current_user,
-                )
-                return
-
-            if method == "POST" and path.startswith("/api/import/"):
-                if role != "admin":
-                    self.send_json(403, {"error": "只有管理员可以批量导入数据。"})
-                    return
-                resource = parts[2] if len(parts) > 2 else ""
-                result = self.handle_import(db, resource)
-                if not result.get("dry_run"):
-                    self.audit(
-                        db,
-                        current_user,
-                        "import",
-                        resource,
-                        None,
-                        f"导入成功 {result['success_count']} 条，失败 {result['error_count']} 条",
-                    )
-                self.send_json(200, result)
-                return
-
-            if method == "GET" and path == "/api/stats":
-                self.handle_stats(db, current_user)
-                return
-
-            if method == "GET" and path == "/api/transcript":
-                self.handle_transcript(db, query, current_user, role, teacher_class_ids)
-                return
-
-            if method == "GET" and path == "/api/transcript/export":
-                self.handle_transcript_export(db, query, current_user, role, teacher_class_ids)
-                return
-
-            self.handle_resource_crud(
-                db,
-                method,
-                query,
-                parts,
-                current_user,
-                role,
-                teacher_class_ids,
-                teacher_scope_conditions,
-            )
-
+            self._dispatch(ctx)
         except ValueError as exc:
             self.send_json(400, {"error": str(exc)})
         except OperationalError as exc:
@@ -382,6 +202,24 @@ class WebRequestHandler(
         except Exception as exc:
             traceback.print_exc()
             self.send_json(500, {"error": f"服务器处理失败：{exc}"})
+
+    def _dispatch(self, ctx):
+        """按路由表找到处理函数并调用；只有公开路由无需登录即可访问。"""
+        route, params = find_public_route(ctx.method, ctx.path)
+        if route is None:
+            token, session = self.get_session()
+            if session is None:
+                self.send_json(401, {"error": "登录已失效或会话已过期，请重新登录。"})
+                return
+            ctx.attach_session(token, session)
+            route, params = match_route(ctx.method, ctx.path, ctx.role)
+            if route is None:
+                self.send_json(404, {"error": "接口不存在。"})
+                return
+            if route.roles is not None and ctx.role not in route.roles:
+                self.send_json(403, {"error": route.forbidden})
+                return
+        getattr(self, route.handler)(ctx, **params)
 
 
 class WebServer(ThreadingHTTPServer):

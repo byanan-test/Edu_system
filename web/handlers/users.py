@@ -1,4 +1,4 @@
-"""用户管理接口：仅管理员可调用的账号增删改查、重置密码与本人密码修改。"""
+"""用户管理接口：仅管理员可调用的账号增删改查与重置密码。"""
 
 from dao.user_dao import UserDAO
 from password_utils import hash_password
@@ -8,14 +8,20 @@ from web.web_helpers import clean_text, parse_int, user_to_dict, validate_passwo
 
 
 class UsersMixin:
-    """账号管理接口；由 WebRequestHandler 组合使用。"""
+    """账号管理接口；由 WebRequestHandler 组合使用，访问角色由路由表限制为管理员。"""
 
     def build_user(self, data, existing=None, db=None):
         """根据请求数据构建用户实体；编辑时密码留空表示不修改。"""
         return build_user_entity(data, existing=existing, db=db)
 
-    def handle_users(self, db, method, parts, query, current_user, current_token):
-        """用户管理接口：仅管理员可调用。"""
+    def api_users(self, ctx):
+        """用户管理接口：列表、新建、修改、删除与重置密码。"""
+        db = ctx.db
+        current_user = ctx.user
+        current_token = ctx.token
+        parts = ctx.parts
+        query = ctx.query
+        method = ctx.method
         dao = UserDAO(db)
         resource_id = parse_int(parts[2], "用户编号") if len(parts) >= 3 else None
 

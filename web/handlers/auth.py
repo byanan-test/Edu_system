@@ -20,7 +20,7 @@ LOGIN_LIMITER = LoginRateLimiter(
 class AuthMixin:
     """登录态相关接口；由 WebRequestHandler 组合使用。"""
 
-    def api_login(self):
+    def api_login(self, ctx):
         """登录：校验 MySQL 连接密码与应用账号密码，成功后创建内存会话。"""
         data = self.read_json()
         db_password = clean_text(data.get("db_password")) or DB_CONFIG.get("password")
@@ -104,27 +104,28 @@ class AuthMixin:
             },
         )
 
-    def api_logout(self, db, current_user, token):
+    def api_logout(self, ctx):
         """退出登录并销毁当前会话。"""
         self.audit(
-            db,
-            current_user,
+            ctx.db,
+            ctx.user,
             "logout",
             "users",
-            current_user.get("id"),
+            ctx.user.get("id"),
             "退出登录",
         )
-        drop_session(token)
+        drop_session(ctx.token)
         self.send_json(200, {"success": True})
 
-    def api_me(self, current_user):
+    def api_me(self, ctx):
         """返回当前登录用户信息。"""
-        self.send_json(200, {"user": current_user})
+        self.send_json(200, {"user": ctx.user})
 
-    def api_change_password(self, db, current_user, token):
+    def api_change_password(self, ctx):
         """修改本人密码；成功后使该账号的其他会话失效。"""
         data = self.read_json()
-        user_dao = UserDAO(db)
+        current_user = ctx.user
+        user_dao = UserDAO(ctx.db)
         db_user = user_dao.get_by_id(current_user["id"])
         if db_user is None:
             self.send_json(404, {"error": "账号不存在或已被删除。"})
@@ -136,9 +137,9 @@ class AuthMixin:
         if verify_password(new_password, db_user.password_hash):
             raise ValueError("新密码不能与原密码相同。")
         user_dao.update_password(db_user.uid, hash_password(new_password))
-        drop_user_sessions(db_user.uid, keep_token=token)
+        drop_user_sessions(db_user.uid, keep_token=ctx.token)
         self.audit(
-            db,
+            ctx.db,
             current_user,
             "password",
             "users",

@@ -211,6 +211,118 @@ class WebHttpTests(unittest.TestCase):
         self.assertEqual(status, 403)
         self.assertIn("管理员", json.loads(body)["error"])
 
+    def test_student_routes_and_denied_catch_all(self):
+        student = {"id": 5, "username": "s001", "role": "student", "student_id": None}
+        headers = self.use_session(student)
+
+        for path in ("/api/my/profile", "/api/my/enrollments", "/api/my/transcript"):
+            status, _, body = self.request(path, headers=headers)
+            self.assertEqual(status, 403, path)
+            self.assertIn("未绑定学生档案", json.loads(body)["error"], path)
+
+        # 学生访问未列出的接口统一返回 403，公告写操作由公告处理函数拒绝
+        status, _, body = self.request("/api/students", headers=headers)
+        self.assertEqual(status, 403)
+        self.assertIn("学生账号只能访问", json.loads(body)["error"])
+
+        status, _, body = self.request("/api/my/unknown", headers=headers)
+        self.assertEqual(status, 403)
+        self.assertIn("学生账号只能访问", json.loads(body)["error"])
+
+        status, _, body = self.request(
+            "/api/announcements",
+            method="POST",
+            payload={"title": "测试"},
+            headers=headers,
+        )
+        self.assertEqual(status, 403)
+        self.assertIn("管理员", json.loads(body)["error"])
+
+        # 退课路径参数在访问数据库前解析
+        bound = {"id": 6, "username": "s002", "role": "student", "student_id": 9}
+        headers = self.use_session(bound)
+        status, _, body = self.request("/api/my/enrollments/abc", method="DELETE", headers=headers)
+        self.assertEqual(status, 400)
+        self.assertIn("选课记录编号必须是整数", json.loads(body)["error"])
+
+    def test_teacher_admin_only_routes_and_write_guard(self):
+        teacher = {"id": 2, "username": "teacher", "role": "teacher", "teacher_id": None}
+        headers = self.use_session(teacher)
+
+        cases = (
+            ("/api/mock/seed", "POST", "生成模拟数据"),
+            ("/api/users", "POST", "管理用户账号"),
+            ("/api/teachers/3/classes", "GET", "分配教师班级"),
+            ("/api/import/students", "POST", "批量导入"),
+        )
+        for path, method, keyword in cases:
+            payload = {} if method == "POST" else None
+            status, _, body = self.request(path, method=method, payload=payload, headers=headers)
+            self.assertEqual(status, 403, path)
+            self.assertIn(keyword, json.loads(body)["error"], path)
+
+        # 操作日志先按方法返回 405，再按角色返回 403
+        status, _, body = self.request("/api/audit-logs", method="POST", payload={}, headers=headers)
+        self.assertEqual(status, 405)
+        self.assertIn("仅支持查询", json.loads(body)["error"])
+
+        status, _, body = self.request("/api/audit-logs", headers=headers)
+        self.assertEqual(status, 403)
+        self.assertIn("查看操作日志", json.loads(body)["error"])
+
+        # 教师写入非授权资源由通用 CRUD 的写入守卫拒绝；导出受限模块单独提示
+        status, _, body = self.request("/api/majors", method="POST", payload={}, headers=headers)
+        self.assertEqual(status, 403)
+        self.assertIn("授权班级", json.loads(body)["error"])
+
+        status, _, body = self.request("/api/export/majors", headers=headers)
+        self.assertEqual(status, 403)
+        self.assertIn("不能导出", json.loads(body)["error"])
+
+        status, _, body = self.request("/api/export/unknown", headers=headers)
+        self.assertEqual(status, 400)
+        self.assertIn("不支持导出", json.loads(body)["error"])
+
+        status, _, body = self.request("/api/teachers", headers=headers)
+        self.assertEqual(status, 403)
+        self.assertIn("管理教师档案", json.loads(body)["error"])
+
+    def test_admin_route_validation_before_database_access(self):
+        admin = {"id": 1, "username": "admin", "role": "admin"}
+        headers = self.use_session(admin)
+
+        # 路由参数与资源名校验在访问数据库之前完成
+        status, _, body = self.request("/api/teachers/abc/classes", headers=headers)
+        self.assertEqual(status, 400)
+        self.assertIn("教师编号必须是整数", json.loads(body)["error"])
+
+        status, _, body = self.request("/api/export/", headers=headers)
+        self.assertEqual(status, 400)
+        self.assertIn("不支持导出", json.loads(body)["error"])
+
+        status, _, body = self.request("/api/transcript", headers=headers)
+        self.assertEqual(status, 400)
+        self.assertIn("请选择学生", json.loads(body)["error"])
+
+        # 未知模块与空路径由通用 CRUD 兜底
+        status, _, body = self.request("/api/not-exists", headers=headers)
+        self.assertEqual(status, 404)
+        self.assertIn("不支持的数据模块", json.loads(body)["error"])
+
+        status, _, body = self.request("/api/", headers=headers)
+        self.assertEqual(status, 404)
+        self.assertIn("接口路径不正确", json.loads(body)["error"])
+
+        # 路径命中具体路由但方法不匹配时，回落到通用 CRUD 的兜底语义
+        status, _, body = self.request(
+            "/api/export/students",
+            method="POST",
+            payload={},
+            headers=headers,
+        )
+        self.assertEqual(status, 404)
+        self.assertIn("不支持的数据模块", json.loads(body)["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

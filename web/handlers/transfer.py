@@ -14,24 +14,48 @@ from csv_transfer import (
 from dao.audit_dao import AuditDAO
 from dao.class_dao import ClassDAO
 from dao.major_dao import MajorDAO
-from web.constants import RESOURCE_DAO, RESOURCE_LABELS
-from web.web_helpers import audit_to_dict, build_model, extract_filters, friendly_db_error
+from web.constants import RESOURCE_DAO, RESOURCE_LABELS, TEACHER_WRITABLE_RESOURCES
+from web.web_helpers import (
+    audit_to_dict,
+    build_in_condition,
+    build_model,
+    extract_filters,
+    friendly_db_error,
+)
 
 
 class TransferMixin:
     """操作日志查询/导出与业务数据 CSV 导入导出。"""
 
-    def handle_audit_logs(self, db, query):
-        """操作审计日志查询：仅管理员可调用。"""
+    def api_audit_logs(self, ctx):
+        """操作审计日志查询与导出：仅支持 GET，且仅管理员可调用。
+
+        先判断请求方法再判断角色：非 GET 请求统一返回 405，与角色无关。
+        """
+        if ctx.method != "GET":
+            self.send_json(405, {"error": "操作日志仅支持查询。"})
+            return
+        if ctx.role != "admin":
+            self.send_json(403, {"error": "只有管理员可以查看操作日志。"})
+            return
+        if len(ctx.parts) >= 3 and ctx.parts[2] == "export":
+            self._export_audit_logs(ctx)
+            return
+        self._list_audit_logs(ctx)
+
+    def _audit_filters(self, query):
         filters = {}
         for key in ("action", "status", "role"):
             value = query.get(key, [""])[0].strip()
             if value:
                 filters[key] = value
+        return filters
 
-        result = AuditDAO(db).query(
+    def _list_audit_logs(self, ctx):
+        query = ctx.query
+        result = AuditDAO(ctx.db).query(
             keyword=query.get("keyword", [""])[0].strip(),
-            filters=filters,
+            filters=self._audit_filters(query),
             sort=query.get("sort", [""])[0].strip() or None,
             order=query.get("order", [""])[0].strip() or None,
             page=query.get("page", ["1"])[0],
@@ -47,17 +71,11 @@ class TransferMixin:
             },
         )
 
-    def handle_audit_export(self, db, query, current_user=None):
-        """按当前筛选条件导出全部操作日志为 CSV。"""
-        filters = {}
-        for key in ("action", "status", "role"):
-            value = query.get(key, [""])[0].strip()
-            if value:
-                filters[key] = value
-
-        result = AuditDAO(db).query(
+    def _export_audit_logs(self, ctx):
+        query = ctx.query
+        result = AuditDAO(ctx.db).query(
             keyword=query.get("keyword", [""])[0].strip(),
-            filters=filters,
+            filters=self._audit_filters(query),
             sort=query.get("sort", [""])[0].strip() or None,
             order=query.get("order", [""])[0].strip() or None,
             page=1,
@@ -65,8 +83,8 @@ class TransferMixin:
         )
         headers, rows = build_audit_export_rows(result["items"])
         self.audit(
-            db,
-            current_user,
+            ctx.db,
+            ctx.user,
             "export",
             "audit_logs",
             None,
@@ -74,9 +92,25 @@ class TransferMixin:
         )
         self.send_csv("audit_logs.csv", headers, rows)
 
-    def handle_export(self, db, resource, query, extra_conditions=None, current_user=None):
-        """把指定模块的数据按当前筛选条件导出为 CSV。"""
-        dao = RESOURCE_DAO[resource](db)
+    def api_export(self, ctx, resource):
+        """把指定模块的数据按当前筛选条件导出为 CSV；教师仅限授权班级范围。"""
+        if resource not in RESOURCE_DAO:
+            raise ValueError("不支持导出该模块。")
+        if ctx.role == "teacher" and resource not in TEACHER_WRITABLE_RESOURCES:
+            self.send_json(403, {"error": "教师不能导出该模块。"})
+            return
+        extra_conditions = None
+        if ctx.role == "teacher":
+            class_ids = ctx.teacher_class_ids
+            if not class_ids:
+                extra_conditions = [("1 = 0", [])]
+            elif resource in ("students", "enrollments"):
+                extra_conditions = [build_in_condition("s.class_id", class_ids)]
+        self._export_resource(ctx, resource, extra_conditions)
+
+    def _export_resource(self, ctx, resource, extra_conditions=None):
+        query = ctx.query
+        dao = RESOURCE_DAO[resource](ctx.db)
         result = dao.query(
             keyword=query.get("keyword", [""])[0].strip(),
             filters=extract_filters(resource, query),
@@ -88,8 +122,8 @@ class TransferMixin:
         )
         headers, rows = build_export_rows(resource, result["items"])
         self.audit(
-            db,
-            current_user,
+            ctx.db,
+            ctx.user,
             "export",
             resource,
             None,
@@ -97,7 +131,21 @@ class TransferMixin:
         )
         self.send_csv(f"{resource}.csv", headers, rows)
 
-    def handle_import(self, db, resource):
+    def api_import(self, ctx, resource):
+        """批量导入学生或课程 CSV，并在非预校验时记录审计日志；仅管理员可调用。"""
+        result = self._import_csv(ctx, resource)
+        if not result.get("dry_run"):
+            self.audit(
+                ctx.db,
+                ctx.user,
+                "import",
+                resource,
+                None,
+                f"导入成功 {result['success_count']} 条，失败 {result['error_count']} 条",
+            )
+        self.send_json(200, result)
+
+    def _import_csv(self, ctx, resource):
         """导入学生或课程 CSV，逐行校验并返回成功/失败明细。
 
         请求体带 dry_run=true 时只做预校验，不写入数据库。
@@ -126,6 +174,7 @@ class TransferMixin:
         if missing:
             raise ValueError("CSV 表头缺少字段：" + "、".join(missing))
 
+        db = ctx.db
         major_map = {item.major_code: item.mid for item in MajorDAO(db).get_all()}
         class_map = {item.class_no: item.cid for item in ClassDAO(db).get_all()}
         dao = RESOURCE_DAO[resource](db)

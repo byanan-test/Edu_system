@@ -9,33 +9,34 @@ from web.web_helpers import announcement_to_dict, build_announcement, parse_int
 class AnnouncementsMixin:
     """公告读写给所有登录用户，写操作仅管理员；教师班级授权仅管理员。"""
 
-    def handle_teacher_classes(self, db, method, teacher_id, data=None, current_user=None):
-        """查询或全量覆盖教师授权班级。"""
-        dao = TeacherDAO(db)
+    def api_teacher_classes(self, ctx, teacher_id):
+        """查询或全量覆盖教师授权班级；访问角色由路由表限制为管理员。"""
+        teacher_id = parse_int(teacher_id, "教师编号")
+        dao = TeacherDAO(ctx.db)
         if dao.get_by_id(teacher_id) is None:
             self.send_json(404, {"error": "教师不存在或已被删除。"})
             return
 
-        if method == "GET":
+        if ctx.method == "GET":
             class_ids = dao.get_class_ids(teacher_id)
             self.send_json(200, {"class_ids": class_ids})
             return
 
-        if method == "PUT":
-            payload = data if data is not None else self.read_json()
+        if ctx.method == "PUT":
+            payload = self.read_json()
             raw_ids = payload.get("class_ids", [])
             if not isinstance(raw_ids, list):
                 raise ValueError("class_ids 必须是班级 ID 数组。")
             class_ids = []
             for value in raw_ids:
                 class_id = parse_int(value, "班级编号")
-                if ClassDAO(db).get_by_id(class_id) is None:
+                if ClassDAO(ctx.db).get_by_id(class_id) is None:
                     raise ValueError(f"班级不存在：{class_id}")
                 class_ids.append(class_id)
             saved = dao.set_class_ids(teacher_id, class_ids)
             self.audit(
-                db,
-                current_user,
+                ctx.db,
+                ctx.user,
                 "assign_classes",
                 "teachers",
                 teacher_id,
@@ -46,13 +47,14 @@ class AnnouncementsMixin:
 
         self.send_json(405, {"error": "不支持的请求方法。"})
 
-    def handle_announcements(self, db, method, parts, query, current_user):
+    def api_announcements(self, ctx):
         """教学公告：所有登录用户可读，管理员可发布、修改和删除。"""
-        dao = AnnouncementDAO(db)
-        role = current_user.get("role")
-        resource_id = parse_int(parts[2], "公告编号") if len(parts) >= 3 else None
+        dao = AnnouncementDAO(ctx.db)
+        role = ctx.role
+        query = ctx.query
+        resource_id = parse_int(ctx.parts[2], "公告编号") if len(ctx.parts) >= 3 else None
 
-        if method == "GET":
+        if ctx.method == "GET":
             filters = {}
             for key in ("target_role", "pinned"):
                 value = query.get(key, [""])[0].strip()
@@ -89,13 +91,13 @@ class AnnouncementsMixin:
             self.send_json(403, {"error": "只有管理员可以发布或管理教学公告。"})
             return
 
-        if method == "POST" and resource_id is None:
+        if ctx.method == "POST" and resource_id is None:
             data = self.read_json()
-            announcement = build_announcement(data, current_user)
+            announcement = build_announcement(data, ctx.user)
             dao.add(announcement)
             self.audit(
-                db,
-                current_user,
+                ctx.db,
+                ctx.user,
                 "create",
                 "announcements",
                 announcement.id,
@@ -111,20 +113,20 @@ class AnnouncementsMixin:
             )
             return
 
-        if method == "PUT" and resource_id is not None:
+        if ctx.method == "PUT" and resource_id is not None:
             existing = dao.get_by_id(resource_id)
             if existing is None:
                 self.send_json(404, {"error": "公告不存在或已被删除。"})
                 return
             data = self.read_json()
-            announcement = build_announcement(data, current_user, existing=existing)
+            announcement = build_announcement(data, ctx.user, existing=existing)
             row_count = dao.update(announcement)
             if row_count == 0:
                 self.send_json(404, {"error": "公告不存在或已被删除。"})
                 return
             self.audit(
-                db,
-                current_user,
+                ctx.db,
+                ctx.user,
                 "update",
                 "announcements",
                 resource_id,
@@ -133,15 +135,15 @@ class AnnouncementsMixin:
             self.send_json(200, {"success": True, "rows": row_count})
             return
 
-        if method == "DELETE" and resource_id is not None:
+        if ctx.method == "DELETE" and resource_id is not None:
             existing = dao.get_by_id(resource_id)
             if existing is None:
                 self.send_json(404, {"error": "公告不存在或已被删除。"})
                 return
             dao.delete_by_id(resource_id)
             self.audit(
-                db,
-                current_user,
+                ctx.db,
+                ctx.user,
                 "delete",
                 "announcements",
                 resource_id,

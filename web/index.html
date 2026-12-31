@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1e3a8a">
+  <title>教务管理系统 Web Demo</title>
+  <script>
+    // 提前应用已保存的主题，避免页面闪烁。
+    (function () {
+      try {
+        if (localStorage.getItem("cms_theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+        }
+      } catch (_error) {
+        // 忽略本地存储不可用的情况。
+      }
+    })();
+    // 直接双击 HTML 时没有后端地址，自动跳转到本机 Web 服务。
+    if (window.location.protocol === "file:") {
+      window.location.replace("http://127.0.0.1:8000/");
+    }
+  </script>
+  <link rel="stylesheet" href="/styles.css?v=20261231-5">
+</head>
+<body>
+  <section id="login-view" class="login-page">
+    <form id="login-form" class="login-card" autocomplete="off">
+      <div class="login-logo">教</div>
+      <h1>教务管理系统</h1>
+      <p>Web Demo · MySQL 数据版。数据库密码仅用于本次连接，应用账号密码使用 PBKDF2 哈希校验。</p>
+
+      <div class="login-section-title">数据库连接</div>
+      <div class="form-group">
+        <label for="db-user">MySQL 用户</label>
+        <input id="db-user" name="mysql_user" type="text" readonly autocomplete="off">
+      </div>
+
+      <div class="form-group">
+        <label for="db-password">MySQL 密码</label>
+        <input id="db-password" name="mysql_password" type="password" autocomplete="off"
+               placeholder="请输入数据库密码">
+      </div>
+
+      <div class="login-section-title">应用账号登录</div>
+      <div class="form-group">
+        <label for="login-username">登录账号</label>
+        <input id="login-username" name="app_username" type="text" autocomplete="off"
+               placeholder="默认管理员 admin">
+      </div>
+
+      <div class="form-group">
+        <label for="login-password">登录密码</label>
+        <input id="login-password" name="app_password" type="password" autocomplete="new-password"
+               placeholder="默认密码 admin123">
+      </div>
+
+      <button class="btn-primary" type="submit">登录系统</button>
+      <div id="login-message" class="message">首次使用默认管理员：admin / admin123</div>
+    </form>
+  </section>
+
+  <section id="app-view" hidden>
+    <header class="app-header">
+      <div class="app-title">
+        <h1>教务管理系统</h1>
+        <span>Educational Management System · Web + MySQL</span>
+      </div>
+      <div class="header-actions">
+        <span id="current-user" class="current-user"></span>
+        <button id="theme-toggle-button" class="btn-neutral" type="button"
+                title="切换深色 / 浅色主题">深色模式</button>
+        <button id="change-password-button" class="btn-neutral" type="button">修改密码</button>
+        <button id="logout-button" class="btn-neutral" type="button">退出登录</button>
+      </div>
+    </header>
+
+    <nav id="tabs" class="tabs"></nav>
+    <main id="content" class="content"></main>
+    <footer id="status-bar" class="status-bar">就绪</footer>
+  </section>
+
+  <div id="password-modal" class="modal-mask" hidden>
+    <form id="password-form" class="modal-card" autocomplete="off">
+      <h3 id="password-modal-title">修改密码</h3>
+      <p id="password-modal-tip" class="modal-tip"></p>
+
+      <div id="password-old-group" class="form-group">
+        <label for="password-old">原密码</label>
+        <input id="password-old" type="password" autocomplete="current-password">
+      </div>
+
+      <div class="form-group">
+        <label for="password-new">新密码</label>
+        <input id="password-new" type="password" autocomplete="new-password"
+               placeholder="至少 6 位">
+      </div>
+
+      <div class="form-group">
+        <label for="password-confirm">确认新密码</label>
+        <input id="password-confirm" type="password" autocomplete="new-password"
+               placeholder="再次输入新密码">
+      </div>
+
+      <div id="password-message" class="message"></div>
+
+      <div class="form-actions modal-actions">
+        <button class="btn-primary" type="submit">确认提交</button>
+        <button id="password-cancel-button" class="btn-neutral" type="button">取消</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="teacher-class-modal" class="modal-mask" hidden>
+    <div class="modal-card">
+      <h3>教师班级授权</h3>
+      <p id="teacher-class-tip" class="modal-tip"></p>
+      <div id="teacher-class-list" class="check-list"></div>
+      <div id="teacher-class-message" class="message"></div>
+      <div class="form-actions modal-actions">
+        <button id="teacher-class-save" class="btn-primary" type="button">保存授权</button>
+        <button id="teacher-class-cancel" class="btn-neutral" type="button">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  <script src="/app.js?v=20261231-5"></script>
+</body>
+</html>

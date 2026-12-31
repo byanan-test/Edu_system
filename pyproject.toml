@@ -1,0 +1,15 @@
+[tool.ruff]
+target-version = "py39"
+line-length = 120
+exclude = [".venv", "backups", "build", "dist", "__pycache__"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# web/web_app.py 需先执行 sys.path 引导再导入项目顶层模块，允许导入语句不全部置顶
+"web/web_app.py" = ["E402"]
+
+[tool.ruff.format]
+quote-style = "double"

@@ -1,0 +1,26 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# 环境变量和本地密码配置
+.env
+*.env
+
+# 数据库备份、导出文件和运行日志
+backups/
+exports/
+*.log
+*.tmp
+*.bak
+
+# 保留目录占位文件，但忽略实际备份数据
+!backups/.gitkeep
+
+# IDE / 编辑器
+.idea/
+.vscode/
+.ruff_cache/
+.screenshots/

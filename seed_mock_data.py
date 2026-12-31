@@ -1,15 +1,19 @@
-"""生成模拟学生、班级与选课成绩数据。
+"""生成或清理模拟学生、班级与选课成绩数据。
 
 可重复执行：以 MOCK2026xxx 作为学号，已存在的学生会复用，
 选课记录按 (student_id, course_id, semester) 唯一约束跳过重复项。
 
 用法：
     .\\.venv\\Scripts\\python.exe seed_mock_data.py
+    .\\.venv\\Scripts\\python.exe seed_mock_data.py --clean
 """
 
+import argparse
+import json
 import os
 import random
 import sys
+from datetime import datetime
 
 from database import DatabaseManager
 from db_config import DB_CONFIG, DB_NAME
@@ -281,7 +285,146 @@ def seed_mock_data(database_manager, count=100, seed=20261230):
         connection.close()
 
 
-def main():
+def _placeholders(values):
+    """生成参数化查询的占位符列表。"""
+    return ", ".join(["%s"] * len(values))
+
+
+def _is_seed_mock_class(row):
+    """判断班级是否为种子脚本按固定命名规则创建的模拟班级。"""
+    class_no = (row.get("class_no") or "").strip()
+    class_name = (row.get("class_name") or "").strip()
+    major_code = row.get("major_code") or ""
+    major_name = row.get("major_name") or ""
+    for sequence in (1, 2):
+        if class_no == f"{major_code}-2026-{sequence}" and class_name == f"{major_name}2026级{sequence}班":
+            return True
+    return False
+
+
+def _backup_mock_records(backup_dir, students, enrollments, classes):
+    """把即将删除的模拟数据写入 JSON 备份，返回备份文件路径。"""
+    os.makedirs(backup_dir, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    backup_file = os.path.join(backup_dir, f"mock_cleanup_{timestamp}.json")
+    payload = {
+        "created_at": datetime.now().isoformat(timespec="seconds"),
+        "students": students,
+        "enrollments": enrollments,
+        "classes": classes,
+    }
+    with open(backup_file, "w", encoding="utf-8") as file:
+        json.dump(payload, file, ensure_ascii=False, indent=2, default=str)
+    return backup_file
+
+
+def cleanup_mock_data(database_manager, backup_dir=None):
+    """删除 MOCK2026xxx 模拟学生、其选课记录，以及种子脚本创建的空模拟班级。
+
+    已绑定登录账号的模拟学生会跳过，避免账号悬空；只删除符合种子命名规则且
+    清理后已没有学生的班级。传入 backup_dir 时，删除前先把待删除记录写成 JSON 备份。
+    """
+    connection = database_manager.connect_database()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT s.*, u.username AS account_username
+                FROM students s
+                LEFT JOIN users u ON u.student_id = s.id
+                WHERE s.student_no LIKE %s
+                ORDER BY s.id
+                """,
+                ("MOCK2026%",),
+            )
+            mock_rows = list(cursor.fetchall())
+
+            deletable = [row for row in mock_rows if not row.get("account_username")]
+            skipped_students = [row for row in mock_rows if row.get("account_username")]
+            student_ids = [row["id"] for row in deletable]
+
+            enrollments = []
+            if student_ids:
+                cursor.execute(
+                    f"SELECT * FROM enrollments WHERE student_id IN ({_placeholders(student_ids)}) ORDER BY id",
+                    student_ids,
+                )
+                enrollments = list(cursor.fetchall())
+
+            classes = []
+            if student_ids:
+                # 找出清理模拟学生后不再有学生的种子命名班级（含从未分配过学生的空班级）
+                cursor.execute(
+                    """
+                    SELECT c.id, c.class_no, c.class_name, c.grade, c.major_id,
+                           m.major_code, m.major_name
+                    FROM classes c
+                    JOIN majors m ON m.id = c.major_id
+                    WHERE NOT EXISTS (
+                        SELECT 1
+                        FROM students s
+                        WHERE s.class_id = c.id
+                          AND s.id NOT IN ({})
+                    )
+                    ORDER BY c.id
+                    """.format(_placeholders(student_ids)),
+                    student_ids,
+                )
+                classes = [row for row in cursor.fetchall() if _is_seed_mock_class(row)]
+
+            backup_file = None
+            if backup_dir:
+                backup_file = _backup_mock_records(backup_dir, deletable, enrollments, classes)
+
+            enrollments_deleted = 0
+            students_deleted = 0
+            if student_ids:
+                cursor.execute(
+                    f"DELETE FROM enrollments WHERE student_id IN ({_placeholders(student_ids)})",
+                    student_ids,
+                )
+                enrollments_deleted = cursor.rowcount
+                cursor.execute(
+                    f"DELETE FROM students WHERE id IN ({_placeholders(student_ids)})",
+                    student_ids,
+                )
+                students_deleted = cursor.rowcount
+
+            classes_deleted = 0
+            for row in classes:
+                cursor.execute("SELECT COUNT(*) AS total FROM students WHERE class_id = %s", (row["id"],))
+                if int(cursor.fetchone()["total"]) > 0:
+                    continue
+                cursor.execute("DELETE FROM classes WHERE id = %s", (row["id"],))
+                classes_deleted += cursor.rowcount
+
+            connection.commit()
+
+        return {
+            "students_deleted": students_deleted,
+            "enrollments_deleted": enrollments_deleted,
+            "classes_deleted": classes_deleted,
+            "students_skipped": len(skipped_students),
+            "skipped_student_nos": [row["student_no"] for row in skipped_students],
+            "backup_file": backup_file,
+        }
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="生成或清理模拟学生数据")
+    parser.add_argument("--clean", action="store_true", help="删除模拟学生、其选课记录与种子创建的空模拟班级")
+    parser.add_argument(
+        "--backup-dir",
+        default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "backups"),
+        help="清理前把待删除记录备份到该目录（JSON），默认 backups/",
+    )
+    options = parser.parse_args(argv)
+
     password = os.getenv("MYSQL_PASSWORD")
     if not password:
         import getpass
@@ -293,6 +436,22 @@ def main():
 
     database_manager = DatabaseManager(config, DB_NAME)
     database_manager.init_database()
+
+    if options.clean:
+        result = cleanup_mock_data(database_manager, backup_dir=options.backup_dir or None)
+        print(
+            "模拟数据清理完成：\n"
+            f"  删除模拟学生：{result['students_deleted']} 名\n"
+            f"  删除选课记录：{result['enrollments_deleted']} 条\n"
+            f"  删除空模拟班级：{result['classes_deleted']} 个\n"
+            f"  跳过已绑定账号的学生：{result['students_skipped']} 名"
+        )
+        if result["skipped_student_nos"]:
+            print(f"  跳过的学号：{', '.join(result['skipped_student_nos'])}")
+        if result["backup_file"]:
+            print(f"  清理前备份：{result['backup_file']}")
+        return
+
     result = seed_mock_data(database_manager)
     print(
         "模拟数据生成完成：\n"
@@ -310,5 +469,5 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        print(f"模拟数据生成失败：{exc}", file=sys.stderr)
+        print(f"操作失败：{exc}", file=sys.stderr)
         sys.exit(1)

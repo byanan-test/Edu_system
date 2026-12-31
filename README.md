@@ -60,13 +60,19 @@ python seed_mock_data.py
 
 按提示输入 MySQL 密码即可。脚本可重复执行，已存在的模拟学生和选课记录会自动复用/跳过。
 
+方式三：清理模拟数据。执行以下命令删除全部 `MOCK2026xxx` 模拟学生及其选课记录，并移除种子脚本创建且清理后已无学生的模拟班级；已绑定登录账号的模拟学生会被跳过。删除前会自动把待删除记录备份到 `backups/mock_cleanup_<时间戳>.json`：
+
+```bash
+python seed_mock_data.py --clean
+```
+
 ### 单元测试
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-默认测试不依赖真实 MySQL，覆盖核心逻辑单元测试、路由表单元测试与 HTTP 层冒烟测试：成绩计算与状态判定、密码哈希、成绩单绩点、分页筛选排序、统计聚合、CSV 导入导出与成绩单/审计导出辅助、教学公告校验、审计日志标签与截断、登录限流、选课时间窗、安全响应头、内存会话生命周期（创建/滑动过期/按用户失效/资料刷新）、路由表匹配与角色过滤、HTTP 请求体校验、角色权限（管理员接口限制、教师授权范围、学生接口边界）等。
+默认测试不依赖真实 MySQL，覆盖核心逻辑单元测试、路由表与 API 分发管线单元测试、静态资源版本号与缓存策略测试以及 HTTP 层冒烟测试：成绩计算与状态判定、密码哈希、成绩单绩点、分页筛选排序、统计聚合、CSV 导入导出与成绩单/审计导出辅助、教学公告校验、审计日志标签与截断、登录限流、选课时间窗、安全响应头、内存会话生命周期（创建/滑动过期/按用户失效/资料刷新）、路由表匹配与角色过滤、HTTP 请求体校验、角色权限（管理员接口限制、教师授权范围、学生接口边界）、异常到状态码映射、静态资源强缓存与版本失效等。
 
 查看测试覆盖率（需先安装 `requirements-dev.txt` 中的 coverage）：
 
@@ -130,9 +136,8 @@ python -m ruff check .
 | 路径 | 说明 |
 | --- | --- |
 | **入口与启动** | |
-| `main.py` | 早期 JSON 控制台版本入口（legacy） |
 | `init_db.py` / `init_db.sql` | 数据库初始化入口与建库脚本（表结构、触发器、默认数据） |
-| `seed_courses.py` / `seed_mock_data.py` | 课程种子数据与 100 名模拟学生/选课成绩生成脚本 |
+| `seed_courses.py` / `seed_mock_data.py` | 课程种子数据、100 名模拟学生/选课成绩生成与 `--clean` 清理脚本 |
 | `启动Web版.bat` / `启动模拟数据.bat` / `备份数据库.bat` | 一键启动与备份脚本 |
 | **基础设施** | |
 | `db_config.py` | MySQL 连接参数（主机、端口、用户、库名） |
@@ -140,7 +145,7 @@ python -m ruff check .
 | `password_utils.py` | 密码哈希与校验（PBKDF2） |
 | `csv_transfer.py` | CSV 表头别名、导出数据构建与导入参数转换 |
 | **models/** | 领域实体模型 |
-| `models/students.py`、`models/studentcms.py` | 学生类与早期 JSON 版学生管理类 |
+| `models/students.py` | 学生实体类 |
 | `models/classes.py`、`models/course.py`、`models/major.py`、`models/enrollment.py` | 班级、课程、专业、选课成绩实体 |
 | `models/teacher.py`、`models/user.py`、`models/announcement.py`、`models/audit_log.py` | 教师、系统用户、教学公告、操作审计日志实体 |
 | `models/enrollment_window.py` | 选课时间窗校验与开放状态计算（纯函数，供 DAO 与 Web 层共用） |
@@ -149,8 +154,9 @@ python -m ruff check .
 | `dao/*_dao.py` | 各业务模块数据访问对象（学生、班级、课程、专业、选课、教师、用户、公告、审计） |
 | `dao/stats_dao.py`、`dao/transcript_dao.py`、`dao/settings_dao.py` | 数据看板统计、成绩单聚合与绩点、系统设置读写 |
 | **web/** | Web 层（后端 + 前端静态资源） |
-| `web/web_app.py` | 静态页面响应、按路由表分发请求、异常到 HTTP 状态码映射与服务启动入口 |
+| `web/web_app.py` | 静态页面响应、按路由表分发请求、异常到 HTTP 状态码映射与服务启动入口；API 分发核心委托 `web.dispatch` |
 | `web/routing.py` | 显式路由表：接口的 HTTP 方法、路径模板、处理函数与角色策略；请求上下文 `RequestContext` |
+| `web/dispatch.py` | 可复用的 API 分发管线：会话校验、路由匹配、角色校验、处理函数调用与异常响应映射 |
 | `web/handlers/` | 接口 Mixin：`auth`（登录/退出/改密）、`system`（公开配置）、`student`（学生端）、`users`、`announcements`、`transfer`（导入导出/审计）、`resources`（看板/成绩单/选课设置/通用 CRUD）、`base`（响应/会话/审计基础设施） |
 | `web/sessions.py` | 内存会话表：创建、滑动过期、按用户失效与资料刷新 |
 | `web/permissions.py` | 教师授权班级范围查询 |
@@ -158,11 +164,14 @@ python -m ruff check .
 | `web/constants.py` | 资源到 DAO 的映射、中文标签与教师可写资源集合 |
 | `web/web_helpers.py` | Web 层参数解析、实体构建、公告校验与序列化公共辅助 |
 | `web/web_security.py` | 登录失败限流、安全响应头与请求体大小限制 |
+| `web/static_assets.py` | 静态资源版本号计算与缓存策略：HTML 注入资源内容哈希，带版本号的 CSS/JS 长期强缓存 |
 | `web/index.html`、`web/app.js`、`web/styles.css` | 前端页面与静态资源 |
 | **tests/** | 测试 |
 | `tests/test_core.py` | 核心逻辑单元测试（不依赖 MySQL） |
 | `tests/test_routing.py` | 路由表单元测试（路径模板、角色过滤、请求上下文） |
-| `tests/test_http.py` | HTTP 层冒烟测试（临时端口、安全响应头、参数校验、角色策略） |
+| `tests/test_dispatch.py` | API 分发管线单元测试（轻量替身处理器、异常映射、角色拒绝） |
+| `tests/test_static_assets.py` | 静态资源版本号与缓存策略单元测试 |
+| `tests/test_http.py` | HTTP 层冒烟测试（临时端口、安全响应头、缓存策略、参数校验、角色策略） |
 | `tests/test_mysql_integration.py` | 可选 MySQL 集成测试（临时测试库） |
 | **配置** | |
 | `pyproject.toml` / `requirements-dev.txt` | ruff 代码检查配置与开发依赖 |

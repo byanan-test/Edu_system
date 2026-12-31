@@ -8,6 +8,7 @@ __pycache__/
 # 环境变量和本地密码配置
 .env
 *.env
+.mysql_test_password
 
 # 数据库备份、导出文件和运行日志
 backups/

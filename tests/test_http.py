@@ -12,6 +12,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import web.web_app as web_app
+from web import static_assets as web_static_assets
 from web.handlers import base as handler_base
 
 
@@ -85,6 +86,30 @@ class WebHttpTests(unittest.TestCase):
         status, _, body = self.request("/app.js")
         self.assertIn("my-enrollment", body)
         self.assertIn("import-preview-card", body)
+
+    def test_static_assets_are_versioned_for_cache_busting(self):
+        version = web_static_assets.compute_asset_version(handler_base.WEB_DIR)
+        self.assertRegex(version, r"^[0-9a-f]{10}$")
+
+        # HTML 每次返回都注入当前资源版本号，且不允许浏览器缓存
+        status, headers, body = self.request("/")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("Cache-Control"), "no-store")
+        self.assertIn(f"/styles.css?v={version}", body)
+        self.assertIn(f"/app.js?v={version}", body)
+        self.assertNotIn("__ASSET_VERSION__", body)
+
+        # 带当前版本号的资源可长期强缓存
+        for path in (f"/styles.css?v={version}", f"/app.js?v={version}"):
+            status, headers, _ = self.request(path)
+            self.assertEqual(status, 200, path)
+            self.assertEqual(headers.get("Cache-Control"), web_static_assets.CACHE_IMMUTABLE, path)
+
+        # 未带版本号或版本号过期时不缓存，保证拿到新内容
+        for path in ("/styles.css", "/styles.css?v=stale", "/app.js?v=stale"):
+            status, headers, _ = self.request(path)
+            self.assertEqual(status, 200, path)
+            self.assertEqual(headers.get("Cache-Control"), "no-store", path)
 
     def test_config_and_unknown_routes(self):
         status, _, body = self.request("/api/config")

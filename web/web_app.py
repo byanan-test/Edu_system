@@ -9,7 +9,6 @@ API 接口的路径、方法与角色策略集中声明在 web/routing.py 的 RO
 
 import os
 import sys
-import traceback
 import webbrowser
 from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -20,14 +19,13 @@ _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-from pymysql.err import DataError, IntegrityError, OperationalError
-
 from csv_transfer import (
     build_course_import_payload,
     build_export_rows,
     build_student_import_payload,
 )
 from web.constants import RESOURCE_DAO, RESOURCE_LABELS, TEACHER_WRITABLE_RESOURCES
+from web.dispatch import dispatch_api
 from web.handlers.announcements import AnnouncementsMixin
 from web.handlers.auth import LOGIN_LIMITER, AuthMixin
 from web.handlers.base import WEB_DIR, BaseHandler
@@ -37,7 +35,6 @@ from web.handlers.system import SystemMixin
 from web.handlers.transfer import TransferMixin
 from web.handlers.users import UsersMixin
 from web.permissions import get_teacher_class_ids
-from web.routing import RequestContext, find_public_route, match_route
 from web.sessions import (
     SESSIONS,
     SESSION_TTL,
@@ -92,6 +89,7 @@ __all__ = [
     "cleanup_sessions",
     "create_session",
     "describe_model",
+    "dispatch_api",
     "drop_session",
     "drop_user_sessions",
     "extract_filters",
@@ -135,7 +133,8 @@ class WebRequestHandler(
         parsed = urlparse(self.path)
         static = STATIC_ROUTES.get(parsed.path)
         if static is not None:
-            self.send_static_file(*static)
+            request_version = parse_qs(parsed.query).get("v", [""])[0]
+            self.send_static_file(*static, request_version=request_version)
             return
         if parsed.path.startswith("/api/"):
             self.handle_api("GET", parsed.path, parse_qs(parsed.query))
@@ -160,66 +159,8 @@ class WebRequestHandler(
             self.send_json(404, {"error": "接口不存在。"})
 
     def handle_api(self, method, path, query):
-        """建立请求上下文、按路由表分发，并统一把异常映射为 HTTP 状态码。"""
-        parts = tuple(part for part in path.split("/") if part)
-        ctx = RequestContext(method, path, parts, query)
-        try:
-            self._dispatch(ctx)
-        except ValueError as exc:
-            self.send_json(400, {"error": str(exc)})
-        except OperationalError as exc:
-            code = exc.args[0] if exc.args else None
-            if code in (1045, 1044):
-                self.send_json(
-                    401,
-                    {
-                        "error": "MySQL 用户名或密码错误，或该账号没有数据库访问权限。",
-                    },
-                )
-            elif code == 2003:
-                self.send_json(
-                    503,
-                    {
-                        "error": "无法连接 MySQL 服务，请确认 MySQL 已启动。",
-                    },
-                )
-            elif code == 1644:
-                message = exc.args[1] if len(exc.args) > 1 else "操作被业务规则拒绝。"
-                self.send_json(400, {"error": message})
-            elif code in (3819, 4025):
-                self.send_json(
-                    400,
-                    {
-                        "error": "数据不符合字段约束（如年龄、学分、成绩范围或状态取值），请检查后重试。",
-                    },
-                )
-            else:
-                self.send_json(500, {"error": f"数据库连接失败：{exc}"})
-        except IntegrityError as exc:
-            self.send_json(409, {"error": friendly_db_error(exc)})
-        except DataError as exc:
-            self.send_json(400, {"error": friendly_db_error(exc)})
-        except Exception as exc:
-            traceback.print_exc()
-            self.send_json(500, {"error": f"服务器处理失败：{exc}"})
-
-    def _dispatch(self, ctx):
-        """按路由表找到处理函数并调用；只有公开路由无需登录即可访问。"""
-        route, params = find_public_route(ctx.method, ctx.path)
-        if route is None:
-            token, session = self.get_session()
-            if session is None:
-                self.send_json(401, {"error": "登录已失效或会话已过期，请重新登录。"})
-                return
-            ctx.attach_session(token, session)
-            route, params = match_route(ctx.method, ctx.path, ctx.role)
-            if route is None:
-                self.send_json(404, {"error": "接口不存在。"})
-                return
-            if route.roles is not None and ctx.role not in route.roles:
-                self.send_json(403, {"error": route.forbidden})
-                return
-        getattr(self, route.handler)(ctx, **params)
+        """按路由表分发 API 请求；核心逻辑见 web.dispatch.dispatch_api。"""
+        dispatch_api(self, method, path, query)
 
 
 class WebServer(ThreadingHTTPServer):

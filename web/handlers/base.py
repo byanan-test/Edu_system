@@ -10,10 +10,14 @@ from http.server import BaseHTTPRequestHandler
 from dao.audit_dao import AuditDAO
 from models.audit_log import AuditLog
 from web.sessions import resolve_session
+from web.static_assets import load_static
 from web.web_security import MAX_JSON_BODY_BYTES, SECURITY_HEADERS
 
 # 静态资源（index.html / app.js / styles.css）位于 web/ 目录
 WEB_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# 响应前最多丢弃的未读请求体字节数，防止恶意超大请求拖住线程
+_MAX_DRAIN_BYTES = 1024 * 1024
 
 
 class BaseHandler(BaseHTTPRequestHandler):
@@ -21,9 +25,41 @@ class BaseHandler(BaseHTTPRequestHandler):
 
     server_version = "StudentCMSWeb/2.0"
 
+    def __init__(self, *args, **kwargs):
+        self._body_read = False
+        super().__init__(*args, **kwargs)
+
     def log_message(self, fmt, *args):
         """简化控制台访问日志。"""
         print(f"[{self.log_date_time_string()}] {fmt % args}")
+
+    def _discard_unread_body(self):
+        """响应前丢弃尚未读取的请求体。
+
+        POST 请求若在读取请求体前就返回 401/403/400 等响应，残留的请求体会让
+        Windows 在关闭连接时发出 RST，客户端可能读不到已写出的响应。
+        """
+        if self._body_read:
+            return
+        self._body_read = True
+        raw_length = self.headers.get("Content-Length")
+        if not raw_length:
+            return
+        try:
+            length = int(raw_length)
+        except (TypeError, ValueError):
+            return
+        if length <= 0 or length > _MAX_DRAIN_BYTES:
+            return
+        try:
+            remaining = length
+            while remaining > 0:
+                chunk = self.rfile.read(min(remaining, 65536))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+        except OSError:
+            pass
 
     def end_headers(self):
         """统一附加安全响应头。"""
@@ -32,6 +68,7 @@ class BaseHandler(BaseHTTPRequestHandler):
         super().end_headers()
 
     def send_json(self, status_code, payload):
+        self._discard_unread_body()
         body = json.dumps(
             payload,
             ensure_ascii=False,
@@ -44,24 +81,23 @@ class BaseHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def send_static_file(self, file_name, content_type):
-        file_path = os.path.join(WEB_DIR, file_name)
-        if not os.path.isfile(file_path):
+    def send_static_file(self, file_name, content_type, request_version=None):
+        """输出静态文件；HTML 注入当前资源版本号，CSS/JS 按版本号决定缓存策略。"""
+        body, cache_control = load_static(file_name, request_version, WEB_DIR)
+        if body is None:
             self.send_json(404, {"error": "静态文件不存在。"})
             return
-
-        with open(file_path, "rb") as file:
-            body = file.read()
 
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache_control)
         self.end_headers()
         self.wfile.write(body)
 
     def send_csv(self, filename, headers, rows):
         """把表头与行数据写成带 BOM 的 UTF-8 CSV 附件响应。"""
+        self._discard_unread_body()
         buffer = io.StringIO()
         writer = csv.writer(buffer)
         writer.writerow(headers)
@@ -87,8 +123,10 @@ class BaseHandler(BaseHTTPRequestHandler):
         if length > MAX_JSON_BODY_BYTES:
             raise ValueError("请求内容过大，请缩小后重试。")
         if length == 0:
+            self._body_read = True
             return {}
         raw = self.rfile.read(length)
+        self._body_read = True
         try:
             data = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:

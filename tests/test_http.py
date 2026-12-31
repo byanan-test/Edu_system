@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -11,6 +12,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import web.web_app as web_app
+from web.handlers import base as handler_base
 
 
 class QuietHandler(web_app.WebRequestHandler):
@@ -136,8 +138,8 @@ class WebHttpTests(unittest.TestCase):
         self.assertIn("JSON 对象", json.loads(body)["error"])
 
     def test_login_rejects_oversized_body(self):
-        original = web_app.MAX_JSON_BODY_BYTES
-        web_app.MAX_JSON_BODY_BYTES = 32
+        original = handler_base.MAX_JSON_BODY_BYTES
+        handler_base.MAX_JSON_BODY_BYTES = 32
         try:
             status, _, body = self.request(
                 "/api/login",
@@ -147,11 +149,67 @@ class WebHttpTests(unittest.TestCase):
             self.assertEqual(status, 400)
             self.assertIn("过大", json.loads(body)["error"])
         finally:
-            web_app.MAX_JSON_BODY_BYTES = original
+            handler_base.MAX_JSON_BODY_BYTES = original
 
     def test_unknown_api_method(self):
         status, _, _ = self.request("/api/login", method="PUT", payload={})
         self.assertEqual(status, 401)
+
+    def use_session(self, user, db=None):
+        """向内存会话表注入一个测试会话，返回携带 X-Auth-Token 的请求头。"""
+        token = f"test-token-{user.get('username', 'user')}"
+        web_app.SESSIONS[token] = {
+            "db": db if db is not None else object(),
+            "config": {},
+            "user": user,
+            "expires_at": time.time() + 60,
+        }
+        self.addCleanup(web_app.SESSIONS.pop, token, None)
+        return {"X-Auth-Token": token}
+
+    def test_authenticated_me_and_session_expiry(self):
+        user = {"id": 1, "username": "admin", "role": "admin", "display_name": "系统管理员"}
+        headers = self.use_session(user)
+
+        status, _, body = self.request("/api/me", headers=headers)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["user"]["username"], "admin")
+
+        # 会话滑动过期后应返回 401 并清理
+        token = headers["X-Auth-Token"]
+        web_app.SESSIONS[token]["expires_at"] = time.time() - 1
+        status, _, body = self.request("/api/me", headers=headers)
+        self.assertEqual(status, 401)
+        self.assertIn("登录", json.loads(body)["error"])
+        self.assertNotIn(token, web_app.SESSIONS)
+
+    def test_role_permissions_reject_before_data_access(self):
+        teacher = {"id": 2, "username": "teacher", "role": "teacher", "teacher_id": None}
+        headers = self.use_session(teacher)
+
+        # 管理端接口只允许管理员：403（在访问数据库之前即被拒绝）
+        for path in ("/api/users", "/api/audit-logs", "/api/enrollment-settings"):
+            status, _, body = self.request(path, headers=headers)
+            self.assertEqual(status, 403, path)
+            self.assertIn("管理员", json.loads(body)["error"])
+
+        status, _, body = self.request("/api/stats", headers=headers)
+        self.assertEqual(status, 403)
+        self.assertIn("教师账号", json.loads(body)["error"])
+
+        # 教师不能维护授权范围外的资源（专业）或教师档案
+        status, _, body = self.request(
+            "/api/majors",
+            method="POST",
+            payload={"major_name": "测试专业"},
+            headers=headers,
+        )
+        self.assertEqual(status, 403)
+        self.assertIn("授权班级", json.loads(body)["error"])
+
+        status, _, body = self.request("/api/teachers", headers=headers)
+        self.assertEqual(status, 403)
+        self.assertIn("管理员", json.loads(body)["error"])
 
 
 if __name__ == "__main__":

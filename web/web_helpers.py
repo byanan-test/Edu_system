@@ -336,3 +336,48 @@ def build_announcement(data, publisher=None, existing=None):
         publisher_id=publisher_id,
         publisher_name=publisher_name,
     )
+
+
+def get_model_id(model):
+    """读取各业务实体的主键值。"""
+    for attr in ("id", "cid", "sid", "tid", "eid", "mid"):
+        value = getattr(model, attr, None)
+        if value is not None:
+            return value
+    return None
+
+
+def describe_model(model):
+    """生成用于审计日志的实体简要描述。"""
+    for attr in (
+        "name",
+        "course_name",
+        "class_name",
+        "major_name",
+        "username",
+        "teacher_no",
+        "course_no",
+    ):
+        value = getattr(model, attr, None)
+        if value:
+            return str(value)
+    model_id = get_model_id(model)
+    return f"编号 {model_id}" if model_id is not None else "记录"
+
+
+def announcement_to_dict(item):
+    """教学公告实体转前端字典，补充中文标签。"""
+    data = serialize(item)
+    data["target_label"] = item.target_label
+    data["pinned_label"] = item.pinned_label
+    return data
+
+
+def audit_to_dict(item):
+    """审计日志实体转前端字典，补充中文标签。"""
+    data = serialize(item)
+    data["action_label"] = item.action_label
+    data["status_label"] = item.status_label
+    data["role_label"] = item.role_label
+    data["resource_label"] = item.resource_label
+    return data

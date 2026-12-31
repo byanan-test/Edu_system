@@ -3,6 +3,7 @@
 from datetime import datetime
 import os
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -35,6 +36,8 @@ from dao.transcript_dao import TranscriptDAO
 from models.user import User
 from web.web_helpers import parse_flag
 from web.web_security import SECURITY_HEADERS, LoginRateLimiter, login_rate_key
+from web import permissions as web_permissions
+from web import sessions as web_sessions
 
 
 class EnrollmentTests(unittest.TestCase):
@@ -594,12 +597,12 @@ class TeacherScopeTests(unittest.TestCase):
                 assert teacher_id == 7
                 return [11, 12]
 
-        original = web_app.TeacherDAO
-        web_app.TeacherDAO = FakeTeacherDAO
+        original = web_permissions.TeacherDAO
+        web_permissions.TeacherDAO = FakeTeacherDAO
         try:
             ids = web_app.get_teacher_class_ids(FakeDB(), {"role": "teacher", "teacher_id": 7})
         finally:
-            web_app.TeacherDAO = original
+            web_permissions.TeacherDAO = original
         self.assertEqual(ids, [11, 12])
 
     def test_teacher_writable_resources_are_limited(self):
@@ -1084,6 +1087,50 @@ class ExportRowsTests(unittest.TestCase):
         self.assertEqual(rows[0][8], "成功")
         self.assertEqual(rows[1][3], "—")
         self.assertEqual(rows[1][8], "失败")
+
+
+class SessionStoreTests(unittest.TestCase):
+    """内存会话表：创建、滑动过期、按用户失效与资料刷新。"""
+
+    def setUp(self):
+        self._saved = dict(web_sessions.SESSIONS)
+        web_sessions.SESSIONS.clear()
+
+    def tearDown(self):
+        web_sessions.SESSIONS.clear()
+        web_sessions.SESSIONS.update(self._saved)
+
+    def test_create_and_resolve_session_slides_expiry(self):
+        token = web_sessions.create_session("db", {"password": "x"}, {"id": 1, "username": "u"})
+        session = web_sessions.resolve_session(token)
+        self.assertIsNotNone(session)
+        self.assertEqual(session["user"]["username"], "u")
+        self.assertGreater(session["expires_at"], time.time())
+
+        old_expiry = session["expires_at"]
+        web_sessions.resolve_session(token)
+        self.assertGreaterEqual(session["expires_at"], old_expiry)
+
+        session["expires_at"] = time.time() - 5
+        self.assertIsNone(web_sessions.resolve_session(token))
+        self.assertNotIn(token, web_sessions.SESSIONS)
+
+    def test_drop_user_sessions_keeps_current_token(self):
+        t1 = web_sessions.create_session(None, {}, {"id": 7, "username": "a"})
+        t2 = web_sessions.create_session(None, {}, {"id": 7, "username": "a"})
+        t3 = web_sessions.create_session(None, {}, {"id": 8, "username": "b"})
+        web_sessions.drop_user_sessions(7, keep_token=t1)
+        self.assertIn(t1, web_sessions.SESSIONS)
+        self.assertNotIn(t2, web_sessions.SESSIONS)
+        self.assertIn(t3, web_sessions.SESSIONS)
+
+        web_sessions.drop_user_sessions(8)
+        self.assertNotIn(t3, web_sessions.SESSIONS)
+
+    def test_refresh_user_sessions_updates_profile(self):
+        token = web_sessions.create_session(None, {}, {"id": 9, "username": "c", "role": "teacher"})
+        web_sessions.refresh_user_sessions(9, {"id": 9, "username": "c", "role": "teacher", "active": 1})
+        self.assertEqual(web_sessions.SESSIONS[token]["user"]["active"], 1)
 
 
 if __name__ == "__main__":

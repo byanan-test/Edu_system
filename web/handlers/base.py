@@ -1,0 +1,140 @@
+"""Web 请求处理基础设施：响应输出、JSON 解析、会话读取与审计写入。"""
+
+import csv
+import io
+import json
+import os
+import traceback
+from http.server import BaseHTTPRequestHandler
+
+from dao.audit_dao import AuditDAO
+from models.audit_log import AuditLog
+from web.sessions import resolve_session
+from web.web_security import MAX_JSON_BODY_BYTES, SECURITY_HEADERS
+
+# 静态资源（index.html / app.js / styles.css）位于 web/ 目录
+WEB_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+class BaseHandler(BaseHTTPRequestHandler):
+    """静态页面与 JSON API 共用的基础处理器。"""
+
+    server_version = "StudentCMSWeb/2.0"
+
+    def log_message(self, fmt, *args):
+        """简化控制台访问日志。"""
+        print(f"[{self.log_date_time_string()}] {fmt % args}")
+
+    def end_headers(self):
+        """统一附加安全响应头。"""
+        for name, value in SECURITY_HEADERS.items():
+            self.send_header(name, value)
+        super().end_headers()
+
+    def send_json(self, status_code, payload):
+        body = json.dumps(
+            payload,
+            ensure_ascii=False,
+            default=str,
+        ).encode("utf-8")
+        self.send_response(status_code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_static_file(self, file_name, content_type):
+        file_path = os.path.join(WEB_DIR, file_name)
+        if not os.path.isfile(file_path):
+            self.send_json(404, {"error": "静态文件不存在。"})
+            return
+
+        with open(file_path, "rb") as file:
+            body = file.read()
+
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_csv(self, filename, headers, rows):
+        """把表头与行数据写成带 BOM 的 UTF-8 CSV 附件响应。"""
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(headers)
+        writer.writerows(rows)
+        body = ("\ufeff" + buffer.getvalue()).encode("utf-8")
+
+        self.send_response(200)
+        self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def read_json(self):
+        raw_length = self.headers.get("Content-Length", "0")
+        try:
+            length = int(raw_length)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("请求体长度不正确。") from exc
+        if length < 0:
+            raise ValueError("请求体长度不正确。")
+        if length > MAX_JSON_BODY_BYTES:
+            raise ValueError("请求内容过大，请缩小后重试。")
+        if length == 0:
+            return {}
+        raw = self.rfile.read(length)
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("请求内容不是有效的 JSON。") from exc
+        if not isinstance(data, dict):
+            raise ValueError("请求数据必须是 JSON 对象。")
+        return data
+
+    def get_session(self):
+        """读取会话并处理过期；每次访问刷新过期时间。"""
+        auth = self.headers.get("Authorization", "")
+        token = self.headers.get("X-Auth-Token", "")
+        if auth.startswith("Bearer "):
+            token = auth[7:].strip()
+
+        session = resolve_session(token)
+        if session is None:
+            return None, None
+        return token, session
+
+    def audit(
+        self,
+        db,
+        current_user,
+        action,
+        resource="",
+        resource_id=None,
+        detail="",
+        status="success",
+        username=None,
+        role=None,
+    ):
+        """写入操作审计日志；日志写入失败不影响主业务流程。"""
+        user = current_user or {}
+        entry = AuditLog(
+            user_id=user.get("id"),
+            username=(username if username is not None else (user.get("username") or "")),
+            role=role if role is not None else (user.get("role") or ""),
+            action=action,
+            resource=resource,
+            resource_id=resource_id,
+            detail=detail,
+            status=status,
+            ip=self.client_address[0] if self.client_address else "",
+        )
+        try:
+            AuditDAO(db).add(entry)
+        except Exception:
+            traceback.print_exc()

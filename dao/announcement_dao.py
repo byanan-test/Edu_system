@@ -8,13 +8,16 @@ class AnnouncementDAO(PagedQueryMixin):
     """announcements 表的数据访问类。"""
 
     SELECT_SQL = """
-        SELECT a.id, a.title, a.content, a.target_role, a.pinned,
+        SELECT a.id, a.title, a.content, a.target_role, a.target_class_id,
+               cl.class_name AS class_name, a.pinned,
                a.publisher_id, a.publisher_name, a.created_at, a.updated_at
         FROM announcements a
+        LEFT JOIN classes cl ON a.target_class_id = cl.id
     """
     KEYWORD_COLUMNS = ("a.title", "a.content", "a.publisher_name")
     FILTER_COLUMNS = {
         "target_role": ("a.target_role = %s", True),
+        "target_class_id": ("a.target_class_id = %s", True),
         "pinned": ("a.pinned = %s", True),
     }
     SORT_COLUMNS = {
@@ -36,6 +39,8 @@ class AnnouncementDAO(PagedQueryMixin):
             title=row["title"],
             content=row["content"],
             target_role=row.get("target_role", "all"),
+            target_class_id=row.get("target_class_id"),
+            class_name=row.get("class_name"),
             pinned=row.get("pinned", 0),
             publisher_id=row.get("publisher_id"),
             publisher_name=row.get("publisher_name") or "系统",
@@ -46,8 +51,9 @@ class AnnouncementDAO(PagedQueryMixin):
     def add(self, announcement):
         sql = """
             INSERT INTO announcements
-                (title, content, target_role, pinned, publisher_id, publisher_name)
-            VALUES (%s, %s, %s, %s, %s, %s)
+                (title, content, target_role, target_class_id, pinned,
+                 publisher_id, publisher_name)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
         """
         connection = self.db.connect_database()
         try:
@@ -58,6 +64,7 @@ class AnnouncementDAO(PagedQueryMixin):
                         announcement.title,
                         announcement.content,
                         announcement.target_role,
+                        announcement.target_class_id,
                         announcement.pinned,
                         announcement.publisher_id,
                         announcement.publisher_name,
@@ -75,7 +82,8 @@ class AnnouncementDAO(PagedQueryMixin):
     def update(self, announcement):
         sql = """
             UPDATE announcements
-            SET title = %s, content = %s, target_role = %s, pinned = %s
+            SET title = %s, content = %s, target_role = %s,
+                target_class_id = %s, pinned = %s
             WHERE id = %s
         """
         connection = self.db.connect_database()
@@ -87,6 +95,7 @@ class AnnouncementDAO(PagedQueryMixin):
                         announcement.title,
                         announcement.content,
                         announcement.target_role,
+                        announcement.target_class_id,
                         announcement.pinned,
                         announcement.id,
                     ),

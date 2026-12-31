@@ -149,7 +149,8 @@ class DispatchApiTests(unittest.TestCase):
         with contextlib.redirect_stderr(stderr):
             dispatch.dispatch_api(handler, "GET", "/api/me", {})
         self.assertEqual(handler.responses[0][0], 500)
-        self.assertIn("服务器处理失败：意外错误", handler.responses[0][1]["error"])
+        self.assertEqual(handler.responses[0][1]["error"], "服务器处理失败，请稍后重试。")
+        self.assertNotIn("意外错误", handler.responses[0][1]["error"])
         self.assertIn("RuntimeError", stderr.getvalue())
 
     def test_database_error_is_not_logged_as_traceback(self):

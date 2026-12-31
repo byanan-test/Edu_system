@@ -7,6 +7,7 @@ import os
 import traceback
 from http.server import BaseHTTPRequestHandler
 
+from csv_transfer import sanitize_csv_cell
 from dao.audit_dao import AuditDAO
 from models.audit_log import AuditLog
 from web.sessions import resolve_session
@@ -96,12 +97,13 @@ class BaseHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def send_csv(self, filename, headers, rows):
-        """把表头与行数据写成带 BOM 的 UTF-8 CSV 附件响应。"""
+        """把表头与行数据写成带 BOM 的 UTF-8 CSV 附件响应；单元格做公式注入转义。"""
         self._discard_unread_body()
         buffer = io.StringIO()
         writer = csv.writer(buffer)
-        writer.writerow(headers)
-        writer.writerows(rows)
+        writer.writerow([sanitize_csv_cell(value) for value in headers])
+        for row in rows:
+            writer.writerow([sanitize_csv_cell(value) for value in row])
         body = ("\ufeff" + buffer.getvalue()).encode("utf-8")
 
         self.send_response(200)

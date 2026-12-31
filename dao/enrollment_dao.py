@@ -154,6 +154,43 @@ class EnrollmentDAO(PagedQueryMixin):
         finally:
             connection.close()
 
+    def count_active_by_course(self, course_id, semester, exclude_id=None):
+        """统计某课程指定学期未退课的选课人数，可排除一条记录。"""
+        sql = """
+            SELECT COUNT(*) AS total
+            FROM enrollments
+            WHERE course_id = %s AND semester = %s AND status <> '已退课'
+        """
+        params = [course_id, semester]
+        if exclude_id is not None:
+            sql += " AND id <> %s"
+            params.append(exclude_id)
+        connection = self.db.connect_database()
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(sql, tuple(params))
+                row = cursor.fetchone()
+            return int(row["total"]) if row else 0
+        finally:
+            connection.close()
+
+    def count_active_by_course_map(self, semester):
+        """按课程汇总指定学期的未退课选课人数。"""
+        sql = """
+            SELECT course_id, COUNT(*) AS total
+            FROM enrollments
+            WHERE semester = %s AND status <> '已退课'
+            GROUP BY course_id
+        """
+        connection = self.db.connect_database()
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(sql, (semester,))
+                rows = cursor.fetchall()
+            return {row["course_id"]: int(row["total"]) for row in rows}
+        finally:
+            connection.close()
+
     def get_all(self):
         """查询全部选课记录。"""
         sql = self.SELECT_SQL + " ORDER BY e.id DESC"

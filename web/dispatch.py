@@ -31,7 +31,8 @@ def map_exception(exc):
             return 400, {"error": message}
         if code in (3819, 4025):
             return 400, {"error": "数据不符合字段约束（如年龄、学分、成绩范围或状态取值），请检查后重试。"}
-        return 500, {"error": f"数据库连接失败：{exc}"}
+        # 其余数据库异常可能包含 SQL、表名或连接串等内部信息，不回显给客户端
+        return 500, {"error": "数据库连接失败或数据库操作异常，请稍后重试。"}
 
     if isinstance(exc, IntegrityError):
         return 409, {"error": friendly_db_error(exc)}
@@ -39,7 +40,8 @@ def map_exception(exc):
     if isinstance(exc, DataError):
         return 400, {"error": friendly_db_error(exc)}
 
-    return 500, {"error": f"服务器处理失败：{exc}"}
+    # 未知异常的详细信息只写入服务端日志（见 dispatch_api），响应保持通用文案
+    return 500, {"error": "服务器处理失败，请稍后重试。"}
 
 
 def dispatch_api(handler, method, path, query=None):

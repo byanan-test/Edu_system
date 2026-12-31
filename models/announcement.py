@@ -22,11 +22,15 @@ class Announcement:
         publisher_name="系统",
         created_at=None,
         updated_at=None,
+        target_class_id=None,
+        class_name=None,
     ):
         self.id = aid
         self.title = title
         self.content = content
         self.target_role = target_role or "all"
+        self.target_class_id = target_class_id
+        self.class_name = class_name
         self.pinned = int(pinned or 0)
         self.publisher_id = publisher_id
         self.publisher_name = publisher_name or "系统"

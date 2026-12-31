@@ -116,7 +116,7 @@ ROUTES: Tuple[Route, ...] = (
     Route("POST", "/api/logout", "api_logout"),
     Route("GET", "/api/me", "api_me"),
     Route("POST", "/api/my/password", "api_change_password"),
-    # ---- 教学公告：所有角色可读，写操作仅管理员（由处理函数校验）----
+    # ---- 教学公告：所有角色可读，写操作仅管理员/教师（由处理函数校验）----
     Route("*", "/api/announcements/**", "api_announcements"),
     # ---- 学生专用接口：仅学生角色参与匹配，其他角色继续匹配后续路由 ----
     Route("GET", "/api/my/profile", "api_my_profile", only_for_roles=STUDENT_ONLY),

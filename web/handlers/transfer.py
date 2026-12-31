@@ -2,36 +2,77 @@
 
 import csv
 import io
+from datetime import datetime
 
 from csv_transfer import (
     IMPORT_HEADER_ALIASES,
     IMPORT_REQUIRED_COLUMNS,
     build_audit_export_rows,
     build_course_import_payload,
+    build_enrollment_import_payload,
     build_export_rows,
     build_student_import_payload,
 )
 from dao.audit_dao import AuditDAO
 from dao.class_dao import ClassDAO
+from dao.course_dao import CourseDAO
+from dao.enrollment_dao import EnrollmentDAO
 from dao.major_dao import MajorDAO
+from dao.student_dao import StudentDAO
 from web.constants import RESOURCE_DAO, RESOURCE_LABELS, TEACHER_WRITABLE_RESOURCES
+from web.validators import validate_course_capacity, validate_enrollment_course
 from web.web_helpers import (
     audit_to_dict,
     build_in_condition,
     build_model,
     extract_filters,
     friendly_db_error,
+    parse_int,
 )
 
 
+def build_audit_date_conditions(query):
+    """把 start_date/end_date 查询参数转换为审计日志的创建时间范围条件。"""
+    start_text = query.get("start_date", [""])[0].strip()
+    end_text = query.get("end_date", [""])[0].strip()
+    start_date = None
+    end_date = None
+    if start_text:
+        try:
+            start_date = datetime.strptime(start_text, "%Y-%m-%d").date()
+        except ValueError as exc:
+            raise ValueError("开始日期格式不正确，应为 YYYY-MM-DD。") from exc
+    if end_text:
+        try:
+            end_date = datetime.strptime(end_text, "%Y-%m-%d").date()
+        except ValueError as exc:
+            raise ValueError("结束日期格式不正确，应为 YYYY-MM-DD。") from exc
+    if start_date and end_date and start_date > end_date:
+        raise ValueError("开始日期不能晚于结束日期。")
+
+    conditions = []
+    if start_text:
+        conditions.append(("l.created_at >= %s", [f"{start_text} 00:00:00"]))
+    if end_text:
+        conditions.append(("l.created_at <= %s", [f"{end_text} 23:59:59"]))
+    return conditions
+
+
 class TransferMixin:
-    """操作日志查询/导出与业务数据 CSV 导入导出。"""
+    """操作日志查询/导出/清理与业务数据 CSV 导入导出。"""
 
     def api_audit_logs(self, ctx):
-        """操作审计日志查询与导出：仅支持 GET，且仅管理员可调用。
+        """操作审计日志查询、导出与过期清理。
 
-        先判断请求方法再判断角色：非 GET 请求统一返回 405，与角色无关。
+        仅支持 GET 查询/导出与 POST /cleanup；其他方法统一返回 405。
+        清理与查询/导出均仅管理员可调用。
         """
+        if ctx.method == "POST" and len(ctx.parts) >= 3 and ctx.parts[2] == "cleanup":
+            if ctx.role != "admin":
+                self.send_json(403, {"error": "只有管理员可以清理操作日志。"})
+                return
+            self._cleanup_audit_logs(ctx)
+            return
         if ctx.method != "GET":
             self.send_json(405, {"error": "操作日志仅支持查询。"})
             return
@@ -60,6 +101,7 @@ class TransferMixin:
             order=query.get("order", [""])[0].strip() or None,
             page=query.get("page", ["1"])[0],
             page_size=query.get("page_size", ["10"])[0],
+            extra_conditions=build_audit_date_conditions(query),
         )
         self.send_json(
             200,
@@ -80,6 +122,7 @@ class TransferMixin:
             order=query.get("order", [""])[0].strip() or None,
             page=1,
             page_size=0,
+            extra_conditions=build_audit_date_conditions(query),
         )
         headers, rows = build_audit_export_rows(result["items"])
         self.audit(
@@ -91,6 +134,21 @@ class TransferMixin:
             f"导出操作日志共 {len(rows)} 条",
         )
         self.send_csv("audit_logs.csv", headers, rows)
+
+    def _cleanup_audit_logs(self, ctx):
+        """删除指定天数之前的操作日志，并记录清理动作。"""
+        data = self.read_json()
+        days = parse_int(data.get("days"), "保留天数", 7, 3650)
+        deleted = AuditDAO(ctx.db).delete_before(days)
+        self.audit(
+            ctx.db,
+            ctx.user,
+            "delete",
+            "audit_logs",
+            None,
+            f"清理 {days} 天前的操作日志共 {deleted} 条",
+        )
+        self.send_json(200, {"success": True, "days": days, "deleted": deleted})
 
     def api_export(self, ctx, resource):
         """把指定模块的数据按当前筛选条件导出为 CSV；教师仅限授权班级范围。"""
@@ -132,7 +190,7 @@ class TransferMixin:
         self.send_csv(f"{resource}.csv", headers, rows)
 
     def api_import(self, ctx, resource):
-        """批量导入学生或课程 CSV，并在非预校验时记录审计日志；仅管理员可调用。"""
+        """批量导入学生、课程或选课成绩 CSV，并在非预校验时记录审计日志；仅管理员可调用。"""
         result = self._import_csv(ctx, resource)
         if not result.get("dry_run"):
             self.audit(
@@ -146,12 +204,12 @@ class TransferMixin:
         self.send_json(200, result)
 
     def _import_csv(self, ctx, resource):
-        """导入学生或课程 CSV，逐行校验并返回成功/失败明细。
+        """导入学生、课程或选课成绩 CSV，逐行校验并返回成功/失败明细。
 
         请求体带 dry_run=true 时只做预校验，不写入数据库。
         """
         if resource not in IMPORT_REQUIRED_COLUMNS:
-            raise ValueError("仅支持导入学生和课程数据。")
+            raise ValueError("仅支持导入学生、课程和选课成绩数据。")
         data = self.read_json()
         dry_run = bool(data.get("dry_run"))
         csv_text = data.get("csv_text")
@@ -175,18 +233,33 @@ class TransferMixin:
             raise ValueError("CSV 表头缺少字段：" + "、".join(missing))
 
         db = ctx.db
-        major_map = {item.major_code: item.mid for item in MajorDAO(db).get_all()}
-        class_map = {item.class_no: item.cid for item in ClassDAO(db).get_all()}
+        major_map = {}
+        class_map = {}
+        student_map = {}
+        course_map = {}
+        if resource in ("students", "courses"):
+            major_map = {item.major_code: item.mid for item in MajorDAO(db).get_all()}
+        if resource == "students":
+            class_map = {item.class_no: item.cid for item in ClassDAO(db).get_all()}
+        if resource == "enrollments":
+            student_map = {str(item.student_no): item.sid for item in StudentDAO(db).get_all() if item.student_no}
+            course_map = {str(item.course_no): item.cid for item in CourseDAO(db).get_all() if item.course_no}
         dao = RESOURCE_DAO[resource](db)
 
         existing_codes = set()
+        existing_keys = set()
         code_field = "student_no" if resource == "students" else "course_no"
-        if dry_run:
+        if dry_run and resource == "enrollments":
+            for item in EnrollmentDAO(db).get_all():
+                existing_keys.add((item.student_id, item.course_id, item.semester))
+        elif dry_run:
             for item in dao.get_all():
                 code = getattr(item, code_field, None)
                 if code:
                     existing_codes.add(str(code))
         seen_codes = set()
+        seen_keys = set()
+        pending_counts = {}
 
         success_count = 0
         errors = []
@@ -207,11 +280,16 @@ class TransferMixin:
                         f"{payload.get('student_no') or '无学号'}）· "
                         f"{row.get('major_code', '')}"
                     )
-                else:
+                elif resource == "courses":
                     payload = build_course_import_payload(row, major_map)
                     summary = f"{payload.get('course_name', '')}（{payload.get('course_no', '')}）"
+                else:
+                    payload = build_enrollment_import_payload(row, student_map, course_map)
+                    summary = (
+                        f"{row.get('student_no', '')} · {row.get('course_no', '')} · {payload.get('semester', '')}"
+                    )
 
-                if dry_run:
+                if dry_run and resource in ("students", "courses"):
                     code = payload.get(code_field)
                     if code and (code in existing_codes or code in seen_codes):
                         label = "学号" if resource == "students" else "课程编号"
@@ -220,6 +298,26 @@ class TransferMixin:
                         seen_codes.add(code)
 
                 model = build_model(resource, payload)
+
+                if resource == "enrollments":
+                    validate_enrollment_course(db, model.student_id, model.course_id)
+                    if dry_run:
+                        key = (model.student_id, model.course_id, model.semester)
+                        if key in existing_keys or key in seen_keys:
+                            raise ValueError("数据重复：该学生本学期已存在这门课程的选课记录。")
+                        if model.status != "已退课":
+                            pending_key = (model.course_id, model.semester)
+                            validate_course_capacity(
+                                db,
+                                model.course_id,
+                                model.semester,
+                                pending=pending_counts.get(pending_key, 0),
+                            )
+                            pending_counts[pending_key] = pending_counts.get(pending_key, 0) + 1
+                        seen_keys.add(key)
+                    elif model.status != "已退课":
+                        validate_course_capacity(db, model.course_id, model.semester)
+
                 if not dry_run:
                     dao.add(model)
                 success_count += 1

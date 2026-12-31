@@ -202,6 +202,8 @@ class MySqlIntegrationTests(unittest.TestCase):
         self.assertEqual(loaded.title, "集成测试公告")
         self.assertEqual(loaded.pinned, 1)
         self.assertEqual(loaded.target_label, "学生")
+        self.assertIsNone(loaded.target_class_id)
+        self.assertIsNone(loaded.class_name)
 
         loaded.title = "更新后的公告"
         loaded.pinned = 0
@@ -366,9 +368,13 @@ class MySqlIntegrationTests(unittest.TestCase):
         )
         course_dao.add(course)
         self.addCleanup(course_dao.delete_by_id, course.cid)
+        self.assertEqual(course_dao.get_by_id(course.cid).capacity, 60)
         course.course_name = "更新课程"
+        course.capacity = 30
         self.assertEqual(course_dao.update(course), 1)
-        self.assertEqual(course_dao.get_by_id(course.cid).course_name, "更新课程")
+        refreshed_course = course_dao.get_by_id(course.cid)
+        self.assertEqual(refreshed_course.course_name, "更新课程")
+        self.assertEqual(refreshed_course.capacity, 30)
 
         enrollment_dao = EnrollmentDAO(self.manager)
         enrollment = Enrollment(

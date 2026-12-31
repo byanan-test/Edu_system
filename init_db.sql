@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS courses (
     course_name VARCHAR(50) NOT NULL COMMENT '课程名称',
     credit DECIMAL(3, 1) NOT NULL DEFAULT 0.0 COMMENT '学分',
     class_hours INT NOT NULL DEFAULT 0 COMMENT '学时',
+    capacity INT NOT NULL DEFAULT 60 COMMENT '课程容量（人数上限）',
     course_type VARCHAR(20) NOT NULL DEFAULT '必修' COMMENT '课程类型',
     major_id INT DEFAULT NULL COMMENT '开课专业；NULL表示公共/不限专业',
     description VARCHAR(255) NOT NULL DEFAULT '无' COMMENT '课程描述',
@@ -111,6 +112,8 @@ CREATE TABLE IF NOT EXISTS courses (
         CHECK (credit BETWEEN 0 AND 10),
     CONSTRAINT chk_courses_hours
         CHECK (class_hours BETWEEN 0 AND 1000),
+    CONSTRAINT chk_courses_capacity
+        CHECK (capacity BETWEEN 1 AND 1000),
     CONSTRAINT chk_courses_type
         CHECK (course_type IN ('必修', '选修', '公共课', '实践课'))
 ) ENGINE = InnoDB
@@ -229,12 +232,14 @@ CREATE TABLE IF NOT EXISTS teacher_class_assignments (
   COMMENT = '教师可管理班级授权表';
 
 -- 8. 教学公告表
--- target_role 控制公告可见范围：all 全体、teacher 教师、student 学生。
+-- target_role 控制公告可见范围：all 全体、teacher 教师、student 学生；
+-- target_class_id 非空时表示定向到指定班级，仅该班级学生/授权教师可见。
 CREATE TABLE IF NOT EXISTS announcements (
     id INT PRIMARY KEY AUTO_INCREMENT COMMENT '公告编号',
     title VARCHAR(100) NOT NULL COMMENT '公告标题',
     content TEXT NOT NULL COMMENT '公告内容',
     target_role VARCHAR(20) NOT NULL DEFAULT 'all' COMMENT '面向对象：all/teacher/student',
+    target_class_id INT DEFAULT NULL COMMENT '定向班级；NULL表示不限班级',
     pinned TINYINT NOT NULL DEFAULT 0 COMMENT '是否置顶：1是 0否',
     publisher_id INT DEFAULT NULL COMMENT '发布人账号编号',
     publisher_name VARCHAR(50) NOT NULL DEFAULT '系统' COMMENT '发布人显示名称',
@@ -242,8 +247,13 @@ CREATE TABLE IF NOT EXISTS announcements (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     KEY idx_announcements_target (target_role),
+    KEY idx_announcements_target_class (target_class_id),
     KEY idx_announcements_pinned (pinned),
     KEY idx_announcements_created_at (created_at),
+    CONSTRAINT fk_announcements_class
+        FOREIGN KEY (target_class_id) REFERENCES classes (id)
+        ON DELETE SET NULL
+        ON UPDATE CASCADE,
     CONSTRAINT chk_announcements_target
         CHECK (target_role IN ('all', 'teacher', 'student')),
     CONSTRAINT chk_announcements_pinned

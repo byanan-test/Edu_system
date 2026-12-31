@@ -1,6 +1,8 @@
 """核心逻辑单元测试：不依赖真实 MySQL，可直接运行。"""
 
+import csv
 from datetime import datetime
+import io
 import os
 import sys
 import time
@@ -16,8 +18,10 @@ from models.audit_log import AuditLog
 from models.course import Course
 from csv_transfer import (
     build_audit_export_rows,
+    build_enrollment_import_payload,
     build_transcript_export,
     format_datetime_text,
+    sanitize_csv_cell,
 )
 from dao.dao_utils import PagedQueryMixin
 from models.enrollment import Enrollment
@@ -1131,6 +1135,679 @@ class SessionStoreTests(unittest.TestCase):
         token = web_sessions.create_session(None, {}, {"id": 9, "username": "c", "role": "teacher"})
         web_sessions.refresh_user_sessions(9, {"id": 9, "username": "c", "role": "teacher", "active": 1})
         self.assertEqual(web_sessions.SESSIONS[token]["user"]["active"], 1)
+
+
+class CourseCapacityTests(unittest.TestCase):
+    def test_build_model_capacity_default_and_validation(self):
+        course = web_app.build_model(
+            "courses",
+            {
+                "course_no": "CS-101",
+                "course_name": "算法",
+                "credit": "3",
+                "class_hours": "48",
+            },
+        )
+        self.assertEqual(course.capacity, 60)
+
+        custom = web_app.build_model(
+            "courses",
+            {
+                "course_no": "CS-102",
+                "course_name": "数据结构",
+                "credit": "3",
+                "class_hours": "48",
+                "capacity": "30",
+            },
+        )
+        self.assertEqual(custom.capacity, 30)
+
+        for bad in ("0", "1001", "abc"):
+            with self.assertRaises(ValueError):
+                web_app.build_model(
+                    "courses",
+                    {
+                        "course_no": "CS-103",
+                        "course_name": "测试",
+                        "credit": "2",
+                        "class_hours": "32",
+                        "capacity": bad,
+                    },
+                )
+
+    def test_course_dao_maps_capacity(self):
+        from dao.course_dao import CourseDAO
+
+        row = {
+            "id": 1,
+            "course_no": "CS-101",
+            "course_name": "算法",
+            "credit": 3,
+            "class_hours": 48,
+            "capacity": 25,
+            "course_type": "必修",
+            "major_id": None,
+            "description": "无",
+            "major_name": None,
+            "major_code": None,
+        }
+        item = CourseDAO(FakeDB(total=1, rows=[row])).query(page_size=10)["items"][0]
+        self.assertEqual(item.capacity, 25)
+
+        legacy_row = dict(row)
+        legacy_row.pop("capacity")
+        legacy = CourseDAO(FakeDB(total=1, rows=[legacy_row])).query(page_size=10)["items"][0]
+        self.assertEqual(legacy.capacity, 60)
+
+    def test_capacity_export_and_import(self):
+        headers, rows = web_app.build_export_rows(
+            "courses",
+            [
+                Course(
+                    cid=1,
+                    course_no="CS-1",
+                    course_name="算法",
+                    credit=3,
+                    class_hours=48,
+                    capacity=40,
+                )
+            ],
+        )
+        self.assertEqual(headers[-1], "capacity")
+        self.assertEqual(rows[0][-1], 40)
+
+        payload = web_app.build_course_import_payload(
+            {
+                "course_no": "C1",
+                "course_name": "课程",
+                "credit": "2",
+                "class_hours": "32",
+            },
+            {},
+        )
+        self.assertEqual(payload["capacity"], "60")
+
+        payload_with_capacity = web_app.build_course_import_payload(
+            {
+                "course_no": "C2",
+                "course_name": "课程",
+                "credit": "2",
+                "class_hours": "32",
+                "capacity": "20",
+            },
+            {},
+        )
+        self.assertEqual(payload_with_capacity["capacity"], "20")
+
+    def test_validate_course_capacity(self):
+        from web.validators import validate_course_capacity
+
+        course_row = {
+            "id": 1,
+            "course_no": "CS-101",
+            "course_name": "算法",
+            "credit": 3,
+            "class_hours": 48,
+            "capacity": 2,
+            "course_type": "必修",
+            "major_id": None,
+            "description": "无",
+            "major_name": None,
+            "major_code": None,
+        }
+        full_db = FakeDB(total=2, rows=[course_row])
+        with self.assertRaises(ValueError) as context:
+            validate_course_capacity(full_db, 1, "2026-2027-1")
+        self.assertIn("课程容量已满（已选 2/2 人）", str(context.exception))
+
+        available_db = FakeDB(total=1, rows=[course_row])
+        validate_course_capacity(available_db, 1, "2026-2027-1")
+
+
+class AnnouncementClassTargetTests(unittest.TestCase):
+    def test_build_announcement_with_target_class(self):
+        item = web_app.build_announcement(
+            {
+                "title": "班级通知",
+                "content": "请准时参加班会",
+                "target_class_id": "5",
+            },
+            {"id": 2, "username": "teacher01", "display_name": "王老师"},
+        )
+        self.assertEqual(item.target_class_id, 5)
+        data = web_app.announcement_to_dict(item)
+        self.assertEqual(data["target_class_id"], 5)
+
+        default_item = web_app.build_announcement({"title": "全体通知", "content": "正文"})
+        self.assertIsNone(default_item.target_class_id)
+
+        existing = Announcement(
+            aid=8,
+            title="旧通知",
+            content="旧内容",
+            target_role="student",
+            target_class_id=7,
+            class_name="计算机 1 班",
+            publisher_id=2,
+            publisher_name="王老师",
+        )
+        updated = web_app.build_announcement(
+            {"title": "新通知", "content": "新内容"},
+            {"id": 2, "username": "teacher01"},
+            existing=existing,
+        )
+        self.assertEqual(updated.target_class_id, 7)
+        self.assertEqual(updated.publisher_id, 2)
+
+        cleared = web_app.build_announcement(
+            {"title": "新通知", "content": "新内容", "target_class_id": ""},
+            {"id": 1, "username": "admin"},
+            existing=existing,
+        )
+        self.assertIsNone(cleared.target_class_id)
+
+    def test_announcement_dao_maps_class_name(self):
+        row = {
+            "id": 3,
+            "title": "选课通知",
+            "content": "请按时选课",
+            "target_role": "student",
+            "target_class_id": 4,
+            "class_name": "软件 1 班",
+            "pinned": 0,
+            "publisher_id": 2,
+            "publisher_name": "王老师",
+            "created_at": None,
+            "updated_at": None,
+        }
+        item = AnnouncementDAO(FakeDB(total=1, rows=[row])).query(page_size=10)["items"][0]
+        self.assertEqual(item.target_class_id, 4)
+        self.assertEqual(item.class_name, "软件 1 班")
+
+    def test_visibility_conditions_by_role(self):
+        from web.handlers.announcements import AnnouncementsMixin
+
+        class DummyCtx:
+            def __init__(self, role, user=None, teacher_class_ids=None):
+                self.role = role
+                self.user = user or {}
+                self.teacher_class_ids = teacher_class_ids
+                self.db = None
+
+        mixin = AnnouncementsMixin()
+        self.assertIsNone(mixin._announcement_visibility_conditions(DummyCtx("admin")))
+
+        student_conditions = mixin._announcement_visibility_conditions(DummyCtx("student", {"student_id": None}))
+        self.assertIn("a.target_class_id IS NULL", student_conditions[0][0])
+        self.assertEqual(student_conditions[0][1], [])
+
+        teacher_conditions = mixin._announcement_visibility_conditions(DummyCtx("teacher", {"id": 9}, [1, 2]))
+        self.assertIn("a.target_class_id IN (%s, %s)", teacher_conditions[0][0])
+        # 面向学生但定向到授权班级的公告同样对授权教师可见；最后一个是发布人条件
+        self.assertIn("a.target_role = 'student'", teacher_conditions[0][0])
+        self.assertEqual(teacher_conditions[0][1], [1, 2, 1, 2, 9])
+
+        unbound_conditions = mixin._announcement_visibility_conditions(DummyCtx("teacher", {"id": 9}, []))
+        self.assertEqual(unbound_conditions[0][1], [9])
+
+    def test_teacher_announcement_scope(self):
+        from web.handlers.announcements import AnnouncementsMixin
+
+        class DummyAnnouncements(AnnouncementsMixin):
+            def __init__(self):
+                self.responses = []
+
+            def send_json(self, status, payload):
+                self.responses.append((status, payload))
+
+        class DummyCtx:
+            def __init__(self, role, user, teacher_class_ids):
+                self.role = role
+                self.user = user
+                self.teacher_class_ids = teacher_class_ids
+                self.db = None
+
+        handler = DummyAnnouncements()
+        ctx = DummyCtx("teacher", {"id": 2}, [5])
+
+        with self.assertRaises(ValueError):
+            handler._apply_announcement_scope(ctx, {"target_class_id": None})
+
+        data = {"target_class_id": "8", "target_role": "all"}
+        self.assertFalse(handler._apply_announcement_scope(ctx, data))
+        self.assertEqual(handler.responses[-1][0], 403)
+
+        allowed = {"target_class_id": "5", "target_role": "all"}
+        self.assertTrue(handler._apply_announcement_scope(ctx, allowed))
+        self.assertEqual(allowed["target_class_id"], 5)
+        self.assertEqual(allowed["target_role"], "student")
+
+        other_teacher = Announcement(aid=1, title="t", content="c", publisher_id=99)
+        self.assertFalse(handler._apply_announcement_scope(ctx, {"target_class_id": "5"}, existing=other_teacher))
+        self.assertEqual(handler.responses[-1][0], 403)
+
+
+class AuditDateAndCleanupTests(unittest.TestCase):
+    def test_build_audit_date_conditions(self):
+        from web.handlers.transfer import build_audit_date_conditions
+
+        self.assertEqual(build_audit_date_conditions({}), [])
+        self.assertEqual(
+            build_audit_date_conditions({"start_date": ["2026-01-01"]}),
+            [("l.created_at >= %s", ["2026-01-01 00:00:00"])],
+        )
+        conditions = build_audit_date_conditions({"start_date": ["2026-01-01"], "end_date": ["2026-01-31"]})
+        self.assertEqual(
+            conditions,
+            [
+                ("l.created_at >= %s", ["2026-01-01 00:00:00"]),
+                ("l.created_at <= %s", ["2026-01-31 23:59:59"]),
+            ],
+        )
+        with self.assertRaises(ValueError):
+            build_audit_date_conditions({"start_date": ["2026/01/01"]})
+        with self.assertRaises(ValueError):
+            build_audit_date_conditions({"end_date": ["bad"]})
+        with self.assertRaises(ValueError):
+            build_audit_date_conditions({"start_date": ["2026-02-01"], "end_date": ["2026-01-01"]})
+
+    def test_audit_dao_delete_before(self):
+        db = FakeDB()
+        deleted = AuditDAO(db).delete_before(30)
+        self.assertEqual(deleted, 0)
+        sql, params = db.connection.executed[-1]
+        self.assertIn("DELETE FROM audit_logs", sql)
+        self.assertIn("DATE_SUB(NOW(), INTERVAL %s DAY)", sql)
+        self.assertEqual(params, (30,))
+
+
+class CsvInjectionTests(unittest.TestCase):
+    """导出 CSV 的公式注入防护。"""
+
+    def test_sanitize_csv_cell(self):
+        for dangerous in ("=SUM(A1:A2)", "+1+1", "-2+3", "@SUM(A1)", "\t=1", "\r=1"):
+            self.assertEqual(sanitize_csv_cell(dangerous), "'" + dangerous)
+        self.assertEqual(sanitize_csv_cell("张三"), "张三")
+        self.assertEqual(sanitize_csv_cell(""), "")
+        self.assertEqual(sanitize_csv_cell(88.5), 88.5)
+        self.assertIsNone(sanitize_csv_cell(None))
+
+    def test_send_csv_escapes_formula_cells(self):
+        from web.handlers.base import BaseHandler
+
+        class DummyHandler(BaseHandler):
+            def __init__(self):
+                self.wfile = io.BytesIO()
+                self._body_read = True
+                self.status = None
+                self.sent_headers = []
+
+            def send_response(self, code):
+                self.status = code
+
+            def send_header(self, key, value):
+                self.sent_headers.append((key, value))
+
+            def end_headers(self):
+                pass
+
+        handler = DummyHandler()
+        handler.send_csv("demo.csv", ["name", "score"], [['=HYPERLINK("http://evil")', 90], ["正常", 85]])
+
+        self.assertEqual(handler.status, 200)
+        body = handler.wfile.getvalue().decode("utf-8-sig")
+        rows = list(csv.reader(io.StringIO(body)))
+        self.assertEqual(rows[0], ["name", "score"])
+        self.assertEqual(rows[1], ['\'=HYPERLINK("http://evil")', "90"])
+        self.assertEqual(rows[2], ["正常", "85"])
+
+
+class EnrollmentImportTests(unittest.TestCase):
+    """选课成绩 CSV 导入：参数转换与预校验。"""
+
+    def test_build_enrollment_import_payload(self):
+        payload = build_enrollment_import_payload(
+            {
+                "student_no": "S001",
+                "course_no": "CS-1",
+                "semester": "2026-2027-1",
+                "usual_score": "80",
+                "exam_score": "90",
+                "status": "",
+            },
+            {"S001": 11},
+            {"CS-1": 22},
+        )
+        self.assertEqual(
+            payload,
+            {
+                "student_id": 11,
+                "course_id": 22,
+                "semester": "2026-2027-1",
+                "usual_score": "80",
+                "exam_score": "90",
+                "status": "已选课",
+            },
+        )
+
+        with self.assertRaises(ValueError):
+            build_enrollment_import_payload({"course_no": "CS-1"}, {"S001": 11}, {"CS-1": 22})
+        with self.assertRaises(ValueError):
+            build_enrollment_import_payload({"student_no": "S404", "course_no": "CS-1"}, {}, {"CS-1": 22})
+        with self.assertRaises(ValueError):
+            build_enrollment_import_payload({"student_no": "S001", "course_no": "C404"}, {"S001": 11}, {})
+
+    def test_import_enrollment_dry_run_preview(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from web.constants import RESOURCE_DAO
+        from web.handlers import transfer as transfer_module
+        from web.handlers.transfer import TransferMixin
+
+        csv_text = "\n".join(
+            [
+                "学号,课程编号,学期,平时成绩,考试成绩",
+                "S001,C1,2026-2027-1,80,90",
+                "S001,C1,2026-2027-1,70,70",
+                "S002,C1,2026-2027-1,,70",
+                "S003,C1,2026-2027-1,,",
+                "S999,C1,2026-2027-1,,",
+            ]
+        )
+        students = [SimpleNamespace(student_no="S001", sid=1), SimpleNamespace(student_no="S002", sid=2)]
+        students.append(SimpleNamespace(student_no="S003", sid=3))
+        courses = [SimpleNamespace(course_no="C1", cid=22)]
+        added = []
+        capacity_calls = []
+
+        class FakeStudentDAO:
+            def __init__(self, db):
+                pass
+
+            def get_all(self):
+                return students
+
+        class FakeCourseDAO:
+            def __init__(self, db):
+                pass
+
+            def get_all(self):
+                return courses
+
+        class FakeEnrollmentDAO:
+            def __init__(self, db):
+                pass
+
+            def get_all(self):
+                return []
+
+            def add(self, model):
+                added.append(model)
+
+        def fake_validate_enrollment(db, student_id, course_id):
+            return None
+
+        def fake_capacity(db, course_id, semester, exclude_id=None, pending=0):
+            capacity_calls.append(pending)
+            if pending + 1 > 2:
+                raise ValueError("课程容量已满（已选 2/2 人），无法继续选课。")
+
+        class DummyHandler(TransferMixin):
+            def __init__(self):
+                self.payload = {"csv_text": csv_text, "dry_run": True}
+
+            def read_json(self):
+                return self.payload
+
+            def audit(self, *args, **kwargs):
+                pass
+
+        ctx = SimpleNamespace(db=object())
+        handler = DummyHandler()
+        with (
+            mock.patch.object(transfer_module, "StudentDAO", FakeStudentDAO),
+            mock.patch.object(transfer_module, "CourseDAO", FakeCourseDAO),
+            mock.patch.object(transfer_module, "EnrollmentDAO", FakeEnrollmentDAO),
+            mock.patch.object(transfer_module, "validate_enrollment_course", fake_validate_enrollment),
+            mock.patch.object(transfer_module, "validate_course_capacity", fake_capacity),
+            mock.patch.dict(RESOURCE_DAO, {"enrollments": FakeEnrollmentDAO}),
+        ):
+            result = handler._import_csv(ctx, "enrollments")
+
+        self.assertTrue(result["dry_run"])
+        self.assertEqual(result["success_count"], 2)
+        self.assertEqual(result["error_count"], 3)
+        self.assertEqual(added, [])
+        self.assertEqual(capacity_calls, [0, 1, 2])
+
+        messages = [item["error"] for item in result["errors"]]
+        self.assertTrue(any("数据重复" in message for message in messages))
+        self.assertTrue(any("课程容量已满" in message for message in messages))
+        self.assertTrue(any("学号不存在：S999" in message for message in messages))
+
+        preview = {item["row"]: item for item in result["preview"]}
+        self.assertTrue(preview[2]["ok"])
+        self.assertFalse(preview[3]["ok"])
+        self.assertTrue(preview[4]["ok"])
+        self.assertFalse(preview[5]["ok"])
+        self.assertFalse(preview[6]["ok"])
+
+
+class SelfDropTests(unittest.TestCase):
+    """学生自助退课：标记为已退课并保留记录。"""
+
+    def test_drop_marks_status_instead_of_deleting(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from web.handlers import student as student_module
+        from web.handlers.student import StudentPortalMixin
+
+        existing = Enrollment(
+            eid=3,
+            student_id=5,
+            course_id=7,
+            semester="2026-2027-1",
+            status="已选课",
+            course_name="算法设计",
+        )
+
+        class FakeEnrollmentDAO:
+            def __init__(self, db):
+                self.updated = []
+
+            def get_by_id(self, eid):
+                return existing
+
+            def update(self, item):
+                self.updated.append(item)
+                return 1
+
+            def delete_by_id(self, eid):
+                raise AssertionError("退课不应物理删除选课记录")
+
+        class FakeSettingsDAO:
+            def __init__(self, db):
+                pass
+
+            def get_window_settings(self):
+                return {
+                    "enrollment_open": "1",
+                    "enrollment_start": "",
+                    "enrollment_end": "",
+                    "enrollment_semester": "2026-2027-1",
+                }
+
+        class DummyHandler(StudentPortalMixin):
+            def __init__(self):
+                self.responses = []
+                self.audits = []
+
+            def send_json(self, status, payload):
+                self.responses.append((status, payload))
+
+            def audit(self, *args, **kwargs):
+                self.audits.append(args)
+
+        handler = DummyHandler()
+        ctx = SimpleNamespace(db=None, user={"id": 9, "student_id": 5})
+        with (
+            mock.patch.object(student_module, "SettingsDAO", FakeSettingsDAO),
+            mock.patch.object(student_module, "EnrollmentDAO", FakeEnrollmentDAO),
+        ):
+            handler.api_my_enrollment_drop(ctx, "3")
+
+        self.assertEqual(existing.status, "已退课")
+        self.assertEqual(handler.responses[-1][0], 200)
+        self.assertEqual(handler.responses[-1][1]["rows"], 1)
+        self.assertEqual(handler.audits[-1][2], "update")
+        self.assertIn("学生自助退课", handler.audits[-1][5])
+
+
+class UserEditSessionTests(unittest.TestCase):
+    """管理员在用户编辑中修改密码后，该账号的其他会话应失效。"""
+
+    def setUp(self):
+        self._saved = dict(web_sessions.SESSIONS)
+        web_sessions.SESSIONS.clear()
+
+    def tearDown(self):
+        web_sessions.SESSIONS.clear()
+        web_sessions.SESSIONS.update(self._saved)
+
+    def test_edit_with_password_drops_other_sessions(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from web.handlers import users as users_module
+        from web.handlers.users import UsersMixin
+
+        victim_session_1 = web_sessions.create_session(None, {}, {"id": 5, "username": "t1", "role": "teacher"})
+        victim_session_2 = web_sessions.create_session(None, {}, {"id": 5, "username": "t1", "role": "teacher"})
+        admin_token = web_sessions.create_session(None, {}, {"id": 1, "username": "admin", "role": "admin"})
+
+        def make_user(password_hash):
+            return SimpleNamespace(
+                uid=5,
+                username="t1",
+                display_name="张老师",
+                role="teacher",
+                role_label="教师",
+                status="active",
+                status_label="启用",
+                password_hash=password_hash,
+                student_id=None,
+                student_name=None,
+                student_no=None,
+                teacher_id=None,
+                teacher_name=None,
+                teacher_no=None,
+                last_login_at=None,
+            )
+
+        existing = make_user("old-hash")
+        updated = make_user("new-hash")
+        self.assertNotEqual(existing.password_hash, updated.password_hash)
+
+        class FakeUserDAO:
+            def __init__(self, db):
+                pass
+
+            def get_by_id(self, uid):
+                return updated
+
+            def get_by_username(self, username):
+                return None
+
+            def update(self, user):
+                return 1
+
+        class DummyHandler(UsersMixin):
+            def __init__(self):
+                self.payload = {
+                    "username": "t1",
+                    "display_name": "张老师",
+                    "role": "teacher",
+                    "status": "active",
+                    "password": "newpass123",
+                }
+                self.responses = []
+
+            def read_json(self):
+                return self.payload
+
+            def send_json(self, status, payload):
+                self.responses.append((status, payload))
+
+            def audit(self, *args, **kwargs):
+                pass
+
+            def build_user(self, data, existing=None, db=None):
+                return updated
+
+        handler = DummyHandler()
+        ctx = SimpleNamespace(
+            db=FakeDB(),
+            user={"id": 1, "username": "admin", "role": "admin"},
+            token=admin_token,
+            parts=("api", "users", "5"),
+            query={},
+            method="PUT",
+        )
+        with mock.patch.object(users_module, "UserDAO", FakeUserDAO):
+            handler.api_users(ctx)
+
+        self.assertEqual(handler.responses[-1][0], 200)
+        self.assertNotIn(victim_session_1, web_sessions.SESSIONS)
+        self.assertNotIn(victim_session_2, web_sessions.SESSIONS)
+        self.assertIn(admin_token, web_sessions.SESSIONS)
+        self.assertIsNotNone(existing)
+
+
+class ConcurrentSessionTests(unittest.TestCase):
+    """多线程并发读写会话表不应抛异常或丢失会话。"""
+
+    def setUp(self):
+        self._saved = dict(web_sessions.SESSIONS)
+        web_sessions.SESSIONS.clear()
+
+    def tearDown(self):
+        web_sessions.SESSIONS.clear()
+        web_sessions.SESSIONS.update(self._saved)
+
+    def test_concurrent_create_resolve_and_cleanup(self):
+        import threading
+
+        errors = []
+        tokens = []
+        tokens_lock = threading.Lock()
+
+        def worker(index):
+            try:
+                for round_index in range(30):
+                    token = web_sessions.create_session(
+                        None, {}, {"id": index, "username": f"u{index}", "role": "teacher"}
+                    )
+                    with tokens_lock:
+                        tokens.append(token)
+                    resolved = web_sessions.resolve_session(token)
+                    if resolved is None:
+                        errors.append(f"会话 {token} 在第 {round_index} 轮意外失效")
+                    web_sessions.cleanup_sessions()
+                    web_sessions.drop_user_sessions(index, keep_token=token)
+            except Exception as exc:  # pragma: no cover - 失败时用于定位并发问题
+                errors.append(repr(exc))
+
+        threads = [threading.Thread(target=worker, args=(index,)) for index in range(6)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+
+        self.assertEqual(errors, [])
+        self.assertFalse(any(thread.is_alive() for thread in threads))
+        self.assertGreaterEqual(len(tokens), 6 * 30)
 
 
 if __name__ == "__main__":

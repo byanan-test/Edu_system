@@ -10,6 +10,7 @@ class Course:
         course_name,
         credit,
         class_hours,
+        capacity=60,
         course_type="必修",
         description="无",
         cid=None,
@@ -22,6 +23,7 @@ class Course:
         self.course_name = course_name
         self.credit = credit
         self.class_hours = class_hours
+        self.capacity = 60 if capacity is None else capacity
         self.course_type = course_type
         self.description = description
         self.major_id = major_id
@@ -36,11 +38,13 @@ class Course:
         class_hours,
         course_type,
         description,
+        capacity=60,
     ):
         """修改课程信息。"""
         self.course_no = course_no
         self.course_name = course_name
         self.credit = credit
         self.class_hours = class_hours
+        self.capacity = 60 if capacity is None else capacity
         self.course_type = course_type
         self.description = description

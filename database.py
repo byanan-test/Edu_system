@@ -87,6 +87,7 @@ class DatabaseManager:
                 self._migrate_classes(cursor)
                 self._migrate_students(cursor)
                 self._migrate_courses(cursor)
+                self._migrate_announcements(cursor)
                 self._ensure_enrollment_major_triggers(cursor)
             connection.commit()
         finally:
@@ -473,12 +474,24 @@ class DatabaseManager:
         )
 
     def _migrate_courses(self, cursor):
-        """为课程表补充专业外键，并按课程编号前缀回填。"""
+        """为课程表补充专业外键与课程容量，并按课程编号前缀回填。"""
         self._add_column_if_missing(
             cursor,
             "courses",
             "major_id",
             "major_id INT DEFAULT NULL COMMENT '开课专业；NULL表示公共课' AFTER course_type",
+        )
+        self._add_column_if_missing(
+            cursor,
+            "courses",
+            "capacity",
+            "capacity INT NOT NULL DEFAULT 60 COMMENT '课程容量（人数上限）' AFTER class_hours",
+        )
+        self._add_constraint_if_missing(
+            cursor,
+            "courses",
+            "chk_courses_capacity",
+            "CONSTRAINT chk_courses_capacity CHECK (capacity BETWEEN 1 AND 1000)",
         )
         self._add_index_if_missing(
             cursor,
@@ -505,6 +518,32 @@ class DatabaseManager:
             """
             CONSTRAINT fk_courses_major
                 FOREIGN KEY (major_id) REFERENCES majors (id)
+                ON DELETE SET NULL
+                ON UPDATE CASCADE
+            """,
+        )
+
+    def _migrate_announcements(self, cursor):
+        """为公告表补充定向班级字段与外键。"""
+        self._add_column_if_missing(
+            cursor,
+            "announcements",
+            "target_class_id",
+            "target_class_id INT DEFAULT NULL COMMENT '定向班级；NULL表示不限班级' AFTER target_role",
+        )
+        self._add_index_if_missing(
+            cursor,
+            "announcements",
+            "idx_announcements_target_class",
+            "KEY idx_announcements_target_class (target_class_id)",
+        )
+        self._add_constraint_if_missing(
+            cursor,
+            "announcements",
+            "fk_announcements_class",
+            """
+            CONSTRAINT fk_announcements_class
+                FOREIGN KEY (target_class_id) REFERENCES classes (id)
                 ON DELETE SET NULL
                 ON UPDATE CASCADE
             """,

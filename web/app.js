@@ -54,6 +54,11 @@ const MODULES = {
         default: "all",
       },
       {
+        name: "target_class_id", label: "定向班级", type: "select",
+        optionSource: "classes", allowEmpty: true,
+        emptyLabel: "不限定班级（按面向对象）",
+      },
+      {
         name: "pinned", label: "是否置顶", type: "select",
         options: [
           { value: "0", label: "不置顶" },
@@ -72,6 +77,10 @@ const MODULES = {
       {
         key: "target_role", title: "面向对象", width: 100, sortKey: "target_role",
         format: row => row.target_label || row.target_role,
+      },
+      {
+        key: "target_class_id", title: "定向班级", width: 120,
+        format: row => row.class_name || (row.target_class_id ? `编号 ${row.target_class_id}` : "不限"),
       },
       {
         key: "pinned", title: "置顶", width: 80, sortKey: "pinned",
@@ -124,6 +133,8 @@ const MODULES = {
         ],
         emptyLabel: "全部结果",
       },
+      { name: "start_date", label: "开始日期", type: "date" },
+      { name: "end_date", label: "结束日期", type: "date" },
     ],
     fields: [],
     columns: [
@@ -415,6 +426,10 @@ const MODULES = {
         required: true, default: "32",
       },
       {
+        name: "capacity", label: "课程容量", type: "number",
+        required: true, default: "60", placeholder: "人数上限 1-1000",
+      },
+      {
         name: "course_type", label: "课程类型", type: "select",
         options: ["必修", "选修", "公共课", "实践课"], default: "必修",
       },
@@ -431,6 +446,7 @@ const MODULES = {
       { key: "course_name", title: "课程名称", wrap: true, sortKey: "course_name" },
       { key: "credit", title: "学分", width: 80, sortKey: "credit" },
       { key: "class_hours", title: "学时", width: 80, sortKey: "class_hours" },
+      { key: "capacity", title: "容量", width: 80, sortKey: "capacity" },
       { key: "course_type", title: "类型", width: 90, sortKey: "course_type" },
       {
         key: "major_name", title: "开课专业", wrap: true, sortKey: "major",
@@ -443,6 +459,7 @@ const MODULES = {
   enrollments: {
     title: "选课成绩",
     exportable: true,
+    importable: true,
     filters: [
       { name: "semester", label: "学期", type: "text", placeholder: "如 2026-2027-1" },
       {
@@ -526,7 +543,7 @@ function canWrite() {
   if (config && config.readonly) return false;
   if (currentUser.role === "admin") return true;
   if (currentUser.role === "teacher") {
-    return ["students", "enrollments"].includes(currentModule);
+    return ["students", "enrollments", "announcements"].includes(currentModule);
   }
   return false;
 }
@@ -877,6 +894,14 @@ function renderFilterBar() {
         loadList();
       });
       item.append(select);
+    } else if (filter.type === "date") {
+      const input = h("input", { id, class: "filter-control", type: "date" });
+      input.addEventListener("change", () => {
+        listState.filters[filter.name] = input.value;
+        listState.page = 1;
+        loadList().catch(error => showToast(error.message, "error"));
+      });
+      item.append(input);
     } else {
       const input = h("input", {
         id,
@@ -1066,7 +1091,7 @@ function renderModule() {
   });
 
   const toolbarButtons = [];
-  if (config.importable && canWrite()) {
+  if (config.importable && canWrite() && isAdmin()) {
     toolbarButtons.push(h("button", {
       class: "btn-neutral btn-small", type: "button", text: "导入 CSV",
       onclick: () => triggerImport(),
@@ -1076,6 +1101,12 @@ function renderModule() {
     toolbarButtons.push(h("button", {
       class: "btn-neutral btn-small", type: "button", text: "导出 CSV",
       onclick: () => exportCsv(),
+    }));
+  }
+  if (currentModule === "audit-logs" && isAdmin()) {
+    toolbarButtons.push(h("button", {
+      class: "btn-danger btn-small", type: "button", text: "清理过期日志",
+      onclick: () => openAuditCleanupModal(),
     }));
   }
 
@@ -1204,6 +1235,16 @@ function renderModule() {
       roleSelect.addEventListener("change", applyUserBindingFieldVisibility);
     }
     applyUserBindingFieldVisibility();
+  }
+
+  if (currentModule === "announcements" && currentUser?.role === "teacher") {
+    const roleSelect = fieldElement({ name: "target_role" });
+    const roleGroup = roleSelect ? roleSelect.closest(".form-group") : null;
+    if (roleGroup) roleGroup.hidden = true;
+    const classSelect = fieldElement({ name: "target_class_id" });
+    const classGroup = classSelect ? classSelect.closest(".form-group") : null;
+    const classLabel = classGroup ? classGroup.querySelector("label") : null;
+    if (classLabel) classLabel.textContent = "定向班级 *";
   }
 }
 
@@ -1613,6 +1654,13 @@ function collectPayload() {
     payload[field.name] = value;
   });
 
+  if (currentModule === "announcements" && currentUser?.role === "teacher") {
+    payload.target_role = "student";
+    if (!payload.target_class_id) {
+      throw new Error("请选择要发布的班级。");
+    }
+  }
+
   return payload;
 }
 
@@ -1854,6 +1902,70 @@ function openImportPreviewModal(csvText, preview) {
         message.classList.add("error");
         confirmButton.disabled = false;
         confirmButton.textContent = "确认导入";
+        showToast(error.message, "error");
+      }
+    },
+  });
+  const cancelButton = h("button", {
+    class: "btn-neutral", type: "button", text: "取消", onclick: close,
+  });
+  modal.append(h("div", { class: "form-actions modal-actions" }, [
+    confirmButton, cancelButton,
+  ]));
+
+  mask.addEventListener("click", event => {
+    if (event.target === mask) close();
+  });
+  mask.append(modal);
+  document.body.append(mask);
+}
+
+function openAuditCleanupModal() {
+  const mask = h("div", { class: "modal-mask" });
+  const modal = h("div", { class: "modal-card" });
+  const close = () => mask.remove();
+  const daysInput = h("input", {
+    type: "number", min: "7", max: "3650", value: "90", class: "filter-control",
+  });
+  const message = h("div", { class: "message", text: "" });
+  modal.append(h("h3", { text: "清理过期操作日志" }));
+  modal.append(h("p", {
+    class: "modal-tip",
+    text: "将删除早于指定天数之前的历史操作日志，删除后无法恢复。",
+  }));
+  modal.append(h("div", { class: "form-group" }, [
+    h("label", { text: "保留最近天数（7-3650）" }),
+    daysInput,
+  ]));
+  modal.append(message);
+
+  const confirmButton = h("button", {
+    class: "btn-danger",
+    type: "button",
+    text: "确认清理",
+    onclick: async () => {
+      const days = Number(daysInput.value);
+      if (!Number.isInteger(days) || days < 7 || days > 3650) {
+        message.className = "message error";
+        message.textContent = "保留天数必须是 7 到 3650 之间的整数。";
+        return;
+      }
+      confirmButton.disabled = true;
+      confirmButton.textContent = "正在清理……";
+      try {
+        const result = await api("/api/audit-logs/cleanup", {
+          method: "POST",
+          body: { days },
+        });
+        close();
+        showToast(`已清理 ${result.deleted} 条过期日志`, "success");
+        setStatus(`已清理 ${days} 天前的操作日志共 ${result.deleted} 条。`);
+        await loadList();
+      } catch (error) {
+        message.className = "message error";
+        message.textContent = error.message;
+        confirmButton.disabled = false;
+        confirmButton.textContent = "确认清理";
         showToast(error.message, "error");
       }
     },
@@ -2429,7 +2541,9 @@ function renderAnnouncementList(root, items) {
       }
       badges.push(h("span", {
         class: `badge ${targetClass}`.trim(),
-        text: item.target_label || "全体",
+        text: item.target_class_id
+          ? `班级：${item.class_name || "编号 " + item.target_class_id}`
+          : (item.target_label || "全体"),
       }));
 
       list.append(h("article", { class: "announcement-item" }, [
@@ -2717,7 +2831,7 @@ function renderMyCourseTable(root, courses, windowInfo, studentStatus) {
   const tableWrap = h("div", { class: "table-wrap" });
   const table = h("table");
   const headRow = h("tr");
-  ["课程编号", "课程名称", "类型", "学分", "学时", "状态", "操作"]
+  ["课程编号", "课程名称", "类型", "学分", "学时", "已选/容量", "余量", "状态", "操作"]
     .forEach(title => headRow.append(h("th", { text: title })));
   const tbody = h("tbody");
 
@@ -2725,12 +2839,19 @@ function renderMyCourseTable(root, courses, windowInfo, studentStatus) {
     tbody.append(h("tr", {}, [
       h("td", {
         class: "empty",
-        colspan: 7,
+        colspan: 9,
         text: "当前没有可选课程，请联系管理员检查专业与课程设置。",
       }),
     ]));
   } else {
     courses.forEach(course => {
+      const capacity = Number(course.capacity ?? 60);
+      const enrolledCount = Number(course.enrolled_count ?? 0);
+      const remaining = Number.isFinite(Number(course.remaining))
+        ? Number(course.remaining)
+        : Math.max(0, capacity - enrolledCount);
+      const full = remaining <= 0;
+
       let actionCell;
       if (course.enrolled) {
         const canDrop = windowInfo.open && course.enrollment_status === "已选课";
@@ -2752,8 +2873,8 @@ function renderMyCourseTable(root, courses, windowInfo, studentStatus) {
           h("button", {
             class: "btn-primary btn-small",
             type: "button",
-            text: "选课",
-            disabled: windowInfo.open ? null : "disabled",
+            text: full ? "已满" : "选课",
+            disabled: windowInfo.open && !full ? null : "disabled",
             onclick: () => selfEnrollCourse(course),
           }),
         ]);
@@ -2764,6 +2885,8 @@ function renderMyCourseTable(root, courses, windowInfo, studentStatus) {
         statusText = `已选（${course.enrollment_status || "已选课"}）`;
       } else if (studentStatus && studentStatus !== "在读") {
         statusText = `学籍${studentStatus}`;
+      } else if (full) {
+        statusText = "名额已满";
       }
 
       tbody.append(h("tr", {}, [
@@ -2772,6 +2895,8 @@ function renderMyCourseTable(root, courses, windowInfo, studentStatus) {
         h("td", { text: course.course_type }),
         h("td", { text: course.credit }),
         h("td", { text: course.class_hours }),
+        h("td", { text: `${enrolledCount}/${capacity}` }),
+        h("td", { text: full ? "0" : String(remaining) }),
         h("td", { text: statusText }),
         actionCell,
       ]));

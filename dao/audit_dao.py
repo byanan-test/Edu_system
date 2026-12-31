@@ -91,3 +91,18 @@ class AuditDAO(PagedQueryMixin):
             return self._row_to_object(row) if row else None
         finally:
             connection.close()
+
+    def delete_before(self, days):
+        """删除早于指定天数之前的操作日志，返回删除条数。"""
+        sql = "DELETE FROM audit_logs WHERE created_at < DATE_SUB(NOW(), INTERVAL %s DAY)"
+        connection = self.db.connect_database()
+        try:
+            with connection.cursor() as cursor:
+                row_count = cursor.execute(sql, (int(days),))
+            connection.commit()
+            return row_count
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()

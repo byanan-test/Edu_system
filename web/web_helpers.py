@@ -267,12 +267,15 @@ def build_model(resource, data, resource_id=None):
         )
 
     if resource == "courses":
+        capacity_text = clean_text(data.get("capacity"))
+        capacity = 60 if capacity_text is None else parse_int(capacity_text, "课程容量", 1, 1000)
         return Course(
             cid=resource_id,
             course_no=require_text(data, "course_no", "课程编号"),
             course_name=require_text(data, "course_name", "课程名称"),
             credit=parse_float(data.get("credit"), "学分", 0, 10),
             class_hours=parse_int(data.get("class_hours"), "学时", 0, 1000),
+            capacity=capacity,
             course_type=clean_text(data.get("course_type")) or "必修",
             description=clean_text(data.get("description")) or "无",
             major_id=parse_optional_id(data.get("major_id")),
@@ -319,6 +322,11 @@ def build_announcement(data, publisher=None, existing=None):
     pinned_raw = data.get("pinned", default_pinned)
     pinned = parse_flag(pinned_raw, "置顶标记")
 
+    if "target_class_id" in data:
+        target_class_id = parse_optional_id(data.get("target_class_id"))
+    else:
+        target_class_id = existing.target_class_id if existing else None
+
     if existing is not None:
         publisher_id = existing.publisher_id
         publisher_name = existing.publisher_name
@@ -332,6 +340,7 @@ def build_announcement(data, publisher=None, existing=None):
         title=title,
         content=content,
         target_role=target_role,
+        target_class_id=target_class_id,
         pinned=pinned,
         publisher_id=publisher_id,
         publisher_name=publisher_name,

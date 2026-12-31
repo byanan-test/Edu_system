@@ -9,7 +9,7 @@ class CourseDAO(PagedQueryMixin):
 
     SELECT_SQL = """
         SELECT c.id, c.course_no, c.course_name, c.credit, c.class_hours,
-               c.course_type, c.major_id, c.description,
+               c.capacity, c.course_type, c.major_id, c.description,
                m.major_name AS major_name, m.major_code
         FROM courses c
         LEFT JOIN majors m ON c.major_id = m.id
@@ -32,6 +32,7 @@ class CourseDAO(PagedQueryMixin):
         "course_name": "c.course_name",
         "credit": "c.credit",
         "class_hours": "c.class_hours",
+        "capacity": "c.capacity",
         "course_type": "c.course_type",
         "major": "m.major_name",
     }
@@ -44,9 +45,9 @@ class CourseDAO(PagedQueryMixin):
         """新增课程，并回填课程编号。"""
         sql = """
             INSERT INTO courses
-                (course_no, course_name, credit, class_hours,
+                (course_no, course_name, credit, class_hours, capacity,
                  course_type, major_id, description)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
         """
         connection = self.db.connect_database()
         try:
@@ -58,6 +59,7 @@ class CourseDAO(PagedQueryMixin):
                         course.course_name,
                         course.credit,
                         course.class_hours,
+                        course.capacity,
                         course.course_type,
                         course.major_id,
                         course.description,
@@ -80,6 +82,7 @@ class CourseDAO(PagedQueryMixin):
                 course_name = %s,
                 credit = %s,
                 class_hours = %s,
+                capacity = %s,
                 course_type = %s,
                 major_id = %s,
                 description = %s
@@ -95,6 +98,7 @@ class CourseDAO(PagedQueryMixin):
                         course.course_name,
                         course.credit,
                         course.class_hours,
+                        course.capacity,
                         course.course_type,
                         course.major_id,
                         course.description,
@@ -202,6 +206,7 @@ class CourseDAO(PagedQueryMixin):
             course_name=row["course_name"],
             credit=row["credit"],
             class_hours=row["class_hours"],
+            capacity=row["capacity"] if row.get("capacity") is not None else 60,
             course_type=row["course_type"],
             description=row["description"],
             major_id=row.get("major_id"),

@@ -8,7 +8,7 @@ from dao.student_dao import StudentDAO
 from dao.transcript_dao import TranscriptDAO
 from models.enrollment import Enrollment
 from models.enrollment_window import evaluate_window
-from web.validators import validate_enrollment_course
+from web.validators import validate_course_capacity, validate_enrollment_course
 from web.web_helpers import parse_int, serialize
 
 STUDENT_DENIED_MESSAGE = "学生账号只能访问本人信息、选课和成绩接口。"
@@ -110,13 +110,19 @@ class StudentPortalMixin:
             page_size="0",
         )
         enrolled_map = {item.course_id: item for item in enrollments["items"] if item.status != "已退课"}
+        count_map = EnrollmentDAO(ctx.db).count_active_by_course_map(window["semester"])
         items = []
         for course in courses:
             data = serialize(course)
             enrollment = enrolled_map.get(course.cid)
+            enrolled_count = count_map.get(course.cid, 0)
+            capacity = course.capacity or 60
             data["enrolled"] = enrollment is not None
             data["enrollment_id"] = enrollment.eid if enrollment else None
             data["enrollment_status"] = enrollment.status if enrollment else None
+            data["capacity"] = capacity
+            data["enrolled_count"] = enrolled_count
+            data["remaining"] = max(0, capacity - enrolled_count)
             items.append(data)
         self.send_json(
             200,
@@ -151,6 +157,12 @@ class StudentPortalMixin:
         existing = dao.get_by_student_course_semester(student_id, course_id, window["semester"])
         if existing is not None and existing.status != "已退课":
             raise ValueError("本学期已经选过该课程，不能重复选课。")
+        validate_course_capacity(
+            ctx.db,
+            course_id,
+            window["semester"],
+            exclude_id=existing.eid if existing else None,
+        )
         if existing is not None:
             existing.status = "已选课"
             existing.usual_score = None
@@ -186,7 +198,11 @@ class StudentPortalMixin:
         )
 
     def api_my_enrollment_drop(self, ctx, enrollment_id):
-        """学生自助退课：仅本人、已选课且未录入成绩的记录可退。"""
+        """学生自助退课：仅本人、已选课且未录入成绩的记录可退。
+
+        退课不删除记录，而是把状态标记为“已退课”以保留选课历史；
+        之后在选课时间窗内重新选同一门课时会恢复原记录并清空旧成绩。
+        """
         student_id = self._require_student_id(ctx)
         if student_id is None:
             return
@@ -203,17 +219,18 @@ class StudentPortalMixin:
             raise ValueError("只有“已选课”状态的记录可以退课。")
         if existing.usual_score is not None or existing.exam_score is not None or existing.final_score is not None:
             raise ValueError("已录入成绩的课程不能退课，请联系任课教师或管理员。")
-        dao.delete_by_id(enrollment_id)
+        existing.status = "已退课"
+        row_count = dao.update(existing)
         course_label = existing.course_name or f"编号 {existing.course_id}"
         self.audit(
             ctx.db,
             ctx.user,
-            "delete",
+            "update",
             "enrollments",
             enrollment_id,
             f"学生自助退课：{course_label}（{existing.semester}）",
         )
-        self.send_json(200, {"success": True, "rows": 1})
+        self.send_json(200, {"success": True, "rows": row_count})
 
     def api_student_denied(self, ctx):
         """学生访问未列出的接口时的统一 403。"""

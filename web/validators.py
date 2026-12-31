@@ -1,5 +1,7 @@
 """Web 层写入校验：用户账号构建、专业引用校验、选课约束校验。"""
 
+from dao.course_dao import CourseDAO
+from dao.enrollment_dao import EnrollmentDAO
 from dao.major_dao import MajorDAO
 from dao.student_dao import StudentDAO
 from dao.teacher_dao import TeacherDAO
@@ -132,3 +134,18 @@ def validate_enrollment_course(db, student_id, course_id):
     course_major_id = row["course_major_id"]
     if course_major_id is not None and course_major_id != row["student_major_id"]:
         raise ValueError("只能选择该学生所属专业的课程，或专业为空的公共课程。")
+
+
+def validate_course_capacity(db, course_id, semester, exclude_id=None, pending=0):
+    """校验课程容量：未退课人数达到容量上限时拒绝继续选课。
+
+    pending 表示尚未写入数据库、但本次批量操作已确认占用的名额（用于导入预校验）。
+    """
+    course = CourseDAO(db).get_by_id(course_id)
+    if course is None:
+        raise ValueError("课程不存在，请刷新后重试。")
+    capacity = course.capacity or 60
+    enrolled = EnrollmentDAO(db).count_active_by_course(course_id, semester, exclude_id=exclude_id)
+    enrolled += max(0, int(pending or 0))
+    if enrolled >= capacity:
+        raise ValueError(f"课程容量已满（已选 {enrolled}/{capacity} 人），无法继续选课。")

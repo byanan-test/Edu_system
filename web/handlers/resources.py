@@ -12,7 +12,11 @@ from dao.transcript_dao import TranscriptDAO
 from models.enrollment_window import evaluate_window
 from seed_mock_data import seed_mock_data
 from web.constants import RESOURCE_DAO, RESOURCE_LABELS, TEACHER_WRITABLE_RESOURCES
-from web.validators import validate_enrollment_course, validate_major_reference
+from web.validators import (
+    validate_course_capacity,
+    validate_enrollment_course,
+    validate_major_reference,
+)
 from web.web_helpers import (
     build_in_condition,
     build_model,
@@ -327,6 +331,8 @@ class ResourcesMixin:
 
             if resource == "enrollments":
                 validate_enrollment_course(db, model.student_id, model.course_id)
+                if model.status != "已退课":
+                    validate_course_capacity(db, model.course_id, model.semester)
 
             dao.add(model)
             model_id = get_model_id(model)
@@ -392,6 +398,15 @@ class ResourcesMixin:
 
             validate_major_reference(db, resource, data)
             model = build_model(resource, data, resource_id)
+            if resource == "enrollments" and model.status != "已退课":
+                changed = (
+                    existing is None
+                    or existing.status == "已退课"
+                    or existing.course_id != model.course_id
+                    or existing.semester != model.semester
+                )
+                if changed:
+                    validate_course_capacity(db, model.course_id, model.semester, exclude_id=resource_id)
             row_count = dao.update(model)
             if row_count == 0:
                 self.send_json(404, {"error": "记录不存在或已被删除。"})

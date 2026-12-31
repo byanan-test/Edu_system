@@ -103,6 +103,7 @@ class UsersMixin:
                 self.send_json(404, {"error": "用户不存在或已被删除。"})
                 return
             data = self.read_json()
+            password_changed = bool(clean_text(data.get("password")))
             new_role = clean_text(data.get("role")) or existing.role
             new_status = clean_text(data.get("status")) or existing.status
             if existing.uid == current_user["id"] and new_status == "disabled":
@@ -123,14 +124,21 @@ class UsersMixin:
             if user.status == "disabled":
                 drop_user_sessions(user.uid, keep_token=current_token)
             else:
+                if password_changed:
+                    # 通过编辑表单修改密码同样要让该账号的其他会话失效；本人当前会话保留
+                    keep_token = current_token if user.uid == current_user["id"] else None
+                    drop_user_sessions(user.uid, keep_token=keep_token)
                 refresh_user_sessions(user.uid, user_to_dict(refreshed))
+            detail = f"修改账号 {user.username}（{user.role_label}·{user.status_label}）"
+            if password_changed:
+                detail += "，并修改登录密码"
             self.audit(
                 db,
                 current_user,
                 "update",
                 "users",
                 user.uid,
-                f"修改账号 {user.username}（{user.role_label}·{user.status_label}）",
+                detail,
             )
             self.send_json(
                 200,

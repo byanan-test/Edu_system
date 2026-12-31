@@ -14,13 +14,32 @@ IMPORT_HEADER_ALIASES = {
     "课程名称": "course_name",
     "学分": "credit",
     "学时": "class_hours",
+    "课程容量": "capacity",
     "课程类型": "course_type",
+    "学期": "semester",
+    "平时成绩": "usual_score",
+    "考试成绩": "exam_score",
+    "选课状态": "status",
 }
 
 IMPORT_REQUIRED_COLUMNS = {
     "students": ("name", "gender", "age", "phone", "major_code"),
     "courses": ("course_no", "course_name", "credit", "class_hours"),
+    "enrollments": ("student_no", "course_no", "semester"),
 }
+
+# 以这些字符开头的文本单元格会被 Excel/WPS 当作公式执行，导出时需要转义
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def sanitize_csv_cell(value):
+    """防止 CSV 公式注入：对以公式前缀开头的文本单元格加单引号前缀。
+
+    仅处理字符串，数值类型（学分、成绩、编号等）保持原样，保证导出文件可直接用 Excel 打开。
+    """
+    if isinstance(value, str) and value.startswith(FORMULA_PREFIXES):
+        return "'" + value
+    return value
 
 
 def build_export_rows(resource, items):
@@ -81,6 +100,7 @@ def build_export_rows(resource, items):
             "course_type",
             "major_code",
             "description",
+            "capacity",
         ]
         rows = [
             [
@@ -91,6 +111,7 @@ def build_export_rows(resource, items):
                 item.course_type,
                 item.major_code or "",
                 item.description or "",
+                getattr(item, "capacity", 60),
             ]
             for item in items
         ]
@@ -295,4 +316,31 @@ def build_course_import_payload(row, major_map):
         "course_type": row.get("course_type", "") or "必修",
         "major_id": major_id,
         "description": row.get("description", "") or "无",
+        "capacity": row.get("capacity", "") or "60",
+    }
+
+
+def build_enrollment_import_payload(row, student_map, course_map):
+    """把 CSV 行转换为选课成绩创建参数，并把学号/课程编号转换为外键。"""
+    student_no = row.get("student_no", "")
+    if not student_no:
+        raise ValueError("student_no 不能为空。")
+    student_id = student_map.get(student_no)
+    if student_id is None:
+        raise ValueError(f"学号不存在：{student_no}")
+
+    course_no = row.get("course_no", "")
+    if not course_no:
+        raise ValueError("course_no 不能为空。")
+    course_id = course_map.get(course_no)
+    if course_id is None:
+        raise ValueError(f"课程编号不存在：{course_no}")
+
+    return {
+        "student_id": student_id,
+        "course_id": course_id,
+        "semester": row.get("semester", ""),
+        "usual_score": row.get("usual_score", ""),
+        "exam_score": row.get("exam_score", ""),
+        "status": row.get("status", "") or "已选课",
     }

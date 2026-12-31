@@ -86,6 +86,8 @@ class WebHttpTests(unittest.TestCase):
         status, _, body = self.request("/app.js")
         self.assertIn("my-enrollment", body)
         self.assertIn("import-preview-card", body)
+        self.assertIn("/api/audit-logs/cleanup", body)
+        self.assertIn("target_class_id", body)
 
     def test_static_assets_are_versioned_for_cache_busting(self):
         version = web_static_assets.compute_asset_version(handler_base.WEB_DIR)
@@ -291,9 +293,40 @@ class WebHttpTests(unittest.TestCase):
         self.assertEqual(status, 405)
         self.assertIn("仅支持查询", json.loads(body)["error"])
 
+        status, _, body = self.request(
+            "/api/audit-logs/cleanup",
+            method="POST",
+            payload={"days": 30},
+            headers=headers,
+        )
+        self.assertEqual(status, 403)
+        self.assertIn("清理操作日志", json.loads(body)["error"])
+
         status, _, body = self.request("/api/audit-logs", headers=headers)
         self.assertEqual(status, 403)
         self.assertIn("查看操作日志", json.loads(body)["error"])
+
+        # 教师发布公告必须指定授权班级（未指定时在访问数据库前校验）
+        status, _, body = self.request(
+            "/api/announcements",
+            method="POST",
+            payload={"title": "班级通知", "content": "正文"},
+            headers=headers,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("必须选择授权班级", json.loads(body)["error"])
+
+        # 管理员清理日志的保留天数在访问数据库前校验
+        admin = {"id": 1, "username": "admin", "role": "admin", "display_name": "系统管理员"}
+        admin_headers = self.use_session(admin)
+        status, _, body = self.request(
+            "/api/audit-logs/cleanup",
+            method="POST",
+            payload={"days": 3},
+            headers=admin_headers,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("保留天数不能小于 7", json.loads(body)["error"])
 
         # 教师写入非授权资源由通用 CRUD 的写入守卫拒绝；导出受限模块单独提示
         status, _, body = self.request("/api/majors", method="POST", payload={}, headers=headers)

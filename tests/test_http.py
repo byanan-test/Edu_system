@@ -104,6 +104,7 @@ class WebHttpTests(unittest.TestCase):
         self.assertEqual(headers.get("Cache-Control"), "no-store")
         self.assertIn(f"/styles.css?v={version}", body)
         self.assertIn(f"/app.js?v={version}", body)
+        self.assertIn(f"/favicon.ico?v={version}", body)
         self.assertNotIn("__ASSET_VERSION__", body)
 
         # 带当前版本号的资源可长期强缓存
@@ -117,6 +118,24 @@ class WebHttpTests(unittest.TestCase):
             status, headers, _ = self.request(path)
             self.assertEqual(status, 200, path)
             self.assertEqual(headers.get("Cache-Control"), "no-store", path)
+
+    def test_favicon_is_served_as_icon(self):
+        version = web_static_assets.compute_asset_version(handler_base.WEB_DIR)
+        url = f"{self.base}/favicon.ico?v={version}"
+        with urllib.request.urlopen(url, timeout=5) as response:
+            body = response.read()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get("Content-Type"), "image/x-icon")
+            self.assertEqual(response.headers.get("Cache-Control"), web_static_assets.CACHE_IMMUTABLE)
+        # ICO 文件头：保留位 0、类型 1（图标）、至少包含一张图像
+        self.assertEqual(body[:6], b"\x00\x00\x01\x00" + body[4:6])
+        self.assertGreaterEqual(int.from_bytes(body[4:6], "little"), 1)
+
+        # 不带当前版本号时不缓存
+        with urllib.request.urlopen(f"{self.base}/favicon.ico", timeout=5) as response:
+            body = response.read()
+            self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+        self.assertEqual(body[:4], b"\x00\x00\x01\x00")
 
     def test_config_and_unknown_routes(self):
         status, _, body = self.request("/api/config")

@@ -17,8 +17,10 @@ class StaticAssetTests(unittest.TestCase):
         self.web_dir = self.temp_dir.name
         self.write("styles.css", "body { color: #111; }")
         self.write("app.js", "console.log('cms');")
+        self.write_bytes("favicon.ico", b"\x00\x00\x01\x00ico-v1")
         self.write(
             "index.html",
+            '<link rel="icon" href="/favicon.ico?v=__ASSET_VERSION__">'
             '<link rel="stylesheet" href="/styles.css?v=__ASSET_VERSION__">'
             '<script src="/app.js?v=__ASSET_VERSION__"></script>',
         )
@@ -26,6 +28,12 @@ class StaticAssetTests(unittest.TestCase):
     def write(self, name, content):
         path = os.path.join(self.web_dir, name)
         with open(path, "w", encoding="utf-8", newline="\n") as file:
+            file.write(content)
+        self._bump_mtime(path)
+
+    def write_bytes(self, name, content):
+        path = os.path.join(self.web_dir, name)
+        with open(path, "wb") as file:
             file.write(content)
         self._bump_mtime(path)
 
@@ -52,11 +60,17 @@ class StaticAssetTests(unittest.TestCase):
         self.write("app.js", "console.log('changed');")
         self.assertNotEqual(changed, static_assets.compute_asset_version(self.web_dir))
 
+        # 图标内容变化同样会刷新版本号
+        before_icon = static_assets.compute_asset_version(self.web_dir)
+        self.write_bytes("favicon.ico", b"\x00\x00\x01\x00ico-v2")
+        self.assertNotEqual(before_icon, static_assets.compute_asset_version(self.web_dir))
+
     def test_load_index_injects_version_and_disables_cache(self):
         version = static_assets.compute_asset_version(self.web_dir)
         body, cache_control = static_assets.load_static("index.html", web_dir=self.web_dir)
         self.assertEqual(cache_control, "no-store")
         html = body.decode("utf-8")
+        self.assertIn(f"/favicon.ico?v={version}", html)
         self.assertIn(f"/styles.css?v={version}", html)
         self.assertIn(f"/app.js?v={version}", html)
         self.assertNotIn("__ASSET_VERSION__", html)
@@ -70,6 +84,13 @@ class StaticAssetTests(unittest.TestCase):
         for request_version in (None, "", "stale"):
             _, cache_control = static_assets.load_static("app.js", request_version, self.web_dir)
             self.assertEqual(cache_control, "no-store", request_version)
+
+        # 图标按二进制原样返回，同样遵循版本化缓存策略
+        icon, cache_control = static_assets.load_static("favicon.ico", version, self.web_dir)
+        self.assertEqual(icon, b"\x00\x00\x01\x00ico-v1")
+        self.assertEqual(cache_control, static_assets.CACHE_IMMUTABLE)
+        _, cache_control = static_assets.load_static("favicon.ico", None, self.web_dir)
+        self.assertEqual(cache_control, "no-store")
 
     def test_missing_file_returns_none(self):
         body, cache_control = static_assets.load_static("missing.css", web_dir=self.web_dir)

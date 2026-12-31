@@ -66,7 +66,14 @@ python seed_mock_data.py
 python -m unittest discover -s tests -v
 ```
 
-默认测试不依赖真实 MySQL，覆盖核心逻辑单元测试与 HTTP 层冒烟测试：成绩计算与状态判定、密码哈希、成绩单绩点、分页筛选排序、统计聚合、CSV 导入导出与成绩单/审计导出辅助、教学公告校验、审计日志标签与截断、登录限流、选课时间窗、安全响应头与 HTTP 路由/请求体校验等。
+默认测试不依赖真实 MySQL，覆盖核心逻辑单元测试与 HTTP 层冒烟测试：成绩计算与状态判定、密码哈希、成绩单绩点、分页筛选排序、统计聚合、CSV 导入导出与成绩单/审计导出辅助、教学公告校验、审计日志标签与截断、登录限流、选课时间窗、安全响应头、内存会话生命周期（创建/滑动过期/按用户失效/资料刷新）、HTTP 路由与请求体校验、角色权限（管理员接口限制、教师授权范围）等。
+
+查看测试覆盖率（需先安装 `requirements-dev.txt` 中的 coverage）：
+
+```bash
+python -m coverage run -m unittest discover -s tests
+python -m coverage report -m
+```
 
 ### 可选 MySQL 集成测试
 
@@ -142,7 +149,12 @@ python -m ruff check .
 | `dao/*_dao.py` | 各业务模块数据访问对象（学生、班级、课程、专业、选课、教师、用户、公告、审计） |
 | `dao/stats_dao.py`、`dao/transcript_dao.py`、`dao/settings_dao.py` | 数据看板统计、成绩单聚合与绩点、系统设置读写 |
 | **web/** | Web 层（后端 + 前端静态资源） |
-| `web/web_app.py` | Web 服务、REST 风格 API、登录与权限、审计埋点、CSV 导入导出入口 |
+| `web/web_app.py` | 路由分发、静态页面响应、异常到 HTTP 状态码映射与服务启动入口 |
+| `web/handlers/` | 接口 Mixin：`auth`（登录/退出/改密）、`student`（学生端）、`users`、`announcements`、`transfer`（导入导出/审计）、`resources`（看板/成绩单/选课设置/通用 CRUD）、`base`（响应/会话/审计基础设施） |
+| `web/sessions.py` | 内存会话表：创建、滑动过期、按用户失效与资料刷新 |
+| `web/permissions.py` | 教师授权班级范围查询 |
+| `web/validators.py` | 账号构建校验、专业引用校验与选课约束校验 |
+| `web/constants.py` | 资源到 DAO 的映射、中文标签与教师可写资源集合 |
 | `web/web_helpers.py` | Web 层参数解析、实体构建、公告校验与序列化公共辅助 |
 | `web/web_security.py` | 登录失败限流、安全响应头与请求体大小限制 |
 | `web/index.html`、`web/app.js`、`web/styles.css` | 前端页面与静态资源 |

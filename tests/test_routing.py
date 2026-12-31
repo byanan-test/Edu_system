@@ -187,8 +187,8 @@ class RequestContextTests(unittest.TestCase):
 
     def test_attach_session_sets_fields(self):
         ctx = RequestContext("GET", "/api/me", ("api", "me"), {})
-        session = {"db": "DB", "user": {"id": 1, "role": "admin"}}
-        ctx.attach_session("token-1", session)
+        session = {"user": {"id": 1, "role": "admin"}}
+        ctx.attach_session("token-1", session, db="DB")
         self.assertEqual(ctx.db, "DB")
         self.assertEqual(ctx.token, "token-1")
         self.assertEqual(ctx.user, {"id": 1, "role": "admin"})
@@ -196,7 +196,7 @@ class RequestContextTests(unittest.TestCase):
 
     def test_teacher_class_ids_loaded_lazily_once(self):
         ctx = RequestContext("GET", "/api/students", ("api", "students"), {})
-        ctx.attach_session("token-2", {"db": object(), "user": {"id": 2, "role": "teacher"}})
+        ctx.attach_session("token-2", {"user": {"id": 2, "role": "teacher"}}, db=object())
         self.assertEqual(self.calls, [])
         self.assertEqual(ctx.teacher_class_ids, [11, 12])
         self.assertEqual(ctx.teacher_class_ids, [11, 12])

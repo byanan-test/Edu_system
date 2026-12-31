@@ -9,6 +9,7 @@ import traceback
 
 from pymysql.err import DataError, IntegrityError, OperationalError
 
+from web.app_db import resolve_database
 from web.routing import RequestContext, find_public_route, match_route
 from web.web_helpers import friendly_db_error
 
@@ -70,7 +71,7 @@ def _dispatch(handler, ctx):
         if session is None:
             handler.send_json(401, {"error": "登录已失效或会话已过期，请重新登录。"})
             return
-        ctx.attach_session(token, session)
+        ctx.attach_session(token, session, resolve_database(handler))
         route, params = match_route(ctx.method, ctx.path, ctx.role)
         if route is None:
             handler.send_json(404, {"error": "接口不存在。"})

@@ -28,25 +28,12 @@
     <form id="login-form" class="login-card" autocomplete="off">
       <div class="login-logo">教</div>
       <h1>教务管理系统</h1>
-      <p>Web Demo · MySQL 数据版。数据库密码仅用于本次连接，应用账号密码使用 PBKDF2 哈希校验。</p>
+      <p>Web Demo · MySQL 数据版。数据库连接由服务端统一配置，这里只校验应用账号密码（PBKDF2 哈希存储）。</p>
 
-      <div class="login-section-title">数据库连接</div>
-      <div class="form-group">
-        <label for="db-user">MySQL 用户</label>
-        <input id="db-user" name="mysql_user" type="text" readonly autocomplete="off">
-      </div>
-
-      <div class="form-group">
-        <label for="db-password">MySQL 密码</label>
-        <input id="db-password" name="mysql_password" type="password" autocomplete="off"
-               placeholder="请输入数据库密码">
-      </div>
-
-      <div class="login-section-title">应用账号登录</div>
       <div class="form-group">
         <label for="login-username">登录账号</label>
         <input id="login-username" name="app_username" type="text" autocomplete="off"
-               placeholder="默认管理员 admin">
+               value="admin" placeholder="默认管理员 admin">
       </div>
 
       <div class="form-group">

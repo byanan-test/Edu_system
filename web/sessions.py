@@ -1,7 +1,8 @@
 """登录会话存储：进程内存态、2 小时滑动过期。
 
-会话中保存当前请求使用的 DatabaseManager（及其连接配置）和已序列化的用户字典。
-MySQL 密码只存在于当前服务进程内存中，不会写入磁盘。
+会话只保存成功登录后的用户信息（字典）与过期时间；数据库连接由服务端的
+共享 DatabaseManager 提供（见 web/app_db.py），MySQL 密码不进入会话、
+不经过浏览器，也不写入磁盘。
 
 Web 服务使用 ThreadingHTTPServer 并发处理请求，多个线程会同时读写 SESSIONS，
 因此所有访问都通过模块级可重入锁串行化，避免迭代时字典被修改或计数丢失。
@@ -11,7 +12,7 @@ import secrets
 import threading
 import time
 
-# token -> {db, config, user, expires_at}
+# token -> {user, expires_at}
 SESSIONS = {}
 SESSION_TTL = 2 * 60 * 60
 
@@ -28,13 +29,11 @@ def cleanup_sessions(now=None):
             SESSIONS.pop(key, None)
 
 
-def create_session(db, config, user):
+def create_session(user):
     """为登录成功的用户创建会话并返回 token。"""
     token = secrets.token_hex(24)
     with _SESSIONS_LOCK:
         SESSIONS[token] = {
-            "db": db,
-            "config": config,
             "user": user,
             "expires_at": time.time() + SESSION_TTL,
         }

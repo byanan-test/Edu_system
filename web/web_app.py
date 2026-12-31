@@ -19,11 +19,15 @@ _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
+from pymysql.err import MySQLError, OperationalError
+
 from csv_transfer import (
     build_course_import_payload,
     build_export_rows,
     build_student_import_payload,
 )
+from db_config import DB_CONFIG, DB_NAME
+from web.app_db import open_database
 from web.constants import RESOURCE_DAO, RESOURCE_LABELS, TEACHER_WRITABLE_RESOURCES
 from web.dispatch import dispatch_api
 from web.handlers.announcements import AnnouncementsMixin
@@ -182,14 +186,40 @@ def find_available_port(start_port=8000, max_try=10):
     raise RuntimeError("8000 到 8009 端口均被占用，请关闭占用程序后重试。")
 
 
+def _prepare_database():
+    """启动时按服务端配置连接并初始化数据库；失败时给出可操作提示并退出。"""
+    try:
+        return open_database()
+    except OperationalError as exc:
+        code = exc.args[0] if exc.args else None
+        if code in (1044, 1045):
+            message = (
+                "MySQL 登录失败：账号或密码错误，或该账号没有权限。"
+                "请检查 MYSQL_USER / MYSQL_PASSWORD 环境变量或 db_secret.json。"
+            )
+        elif code == 2003:
+            message = f"无法连接 MySQL（{DB_CONFIG['host']}:{DB_CONFIG['port']}），请确认 MySQL 服务已启动。"
+        else:
+            message = "数据库连接或操作失败，请检查 MySQL 服务状态与账号权限后重试。"
+        print(message)
+        sys.exit(1)
+    except (MySQLError, RuntimeError) as exc:
+        print(f"数据库初始化失败：{exc}")
+        sys.exit(1)
+
+
 def main():
     host = "127.0.0.1"
+    # 数据库连接在服务启动时由服务端统一建立；此后登录只校验应用账号
+    database = _prepare_database()
+    WebRequestHandler.database = database
     preferred_port = int(os.getenv("PORT", "8000"))
     httpd, port = find_available_port(preferred_port)
     url = f"http://{host}:{port}"
 
     print("=" * 56)
     print("教务管理系统 Web Demo 已启动")
+    print(f"数据库已就绪：{DB_CONFIG['user']}@{DB_CONFIG['host']}:{DB_CONFIG['port']} / {DB_NAME}")
     print(f"访问地址：{url}")
     print("按 Ctrl+C 可停止服务。")
     print("=" * 56)

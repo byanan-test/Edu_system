@@ -5,17 +5,20 @@ import io
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from pymysql.err import DataError, IntegrityError, OperationalError
 
-from web import dispatch
+from web import app_db, dispatch
 from web.handlers.student import StudentPortalMixin
 
 
 class RecordingHandler(StudentPortalMixin):
     """最小处理器替身：记录响应；未显式定义的路由方法统一返回处理函数名。"""
+
+    database = None
 
     def __init__(self, session=None):
         self.session = session
@@ -42,7 +45,7 @@ class RecordingHandler(StudentPortalMixin):
 def make_session(role="admin", **extra):
     user = {"id": 1, "username": role, "role": role}
     user.update(extra)
-    return "token-1", {"db": object(), "config": {}, "user": user, "expires_at": 0}
+    return "token-1", {"user": user, "expires_at": 0}
 
 
 class MapExceptionTests(unittest.TestCase):
@@ -90,7 +93,7 @@ class MapExceptionTests(unittest.TestCase):
 
 class DispatchApiTests(unittest.TestCase):
     def test_public_route_skips_session_check(self):
-        handler = RecordingHandler(session=("ignored", {"db": object(), "user": {"role": "admin"}}))
+        handler = RecordingHandler(session=("ignored", {"user": {"role": "admin"}}))
         dispatch.dispatch_api(handler, "GET", "/api/config", {})
         self.assertEqual(handler.responses, [(200, {"handler": "api_config"})])
         self.assertEqual(handler.calls[0][2], {})
@@ -112,6 +115,20 @@ class DispatchApiTests(unittest.TestCase):
         self.assertEqual(ctx.role, "admin")
         self.assertEqual(ctx.token, "token-1")
         self.assertEqual(ctx.parts, ("api", "me"))
+
+    def test_dispatch_attaches_database_from_handler(self):
+        handler = RecordingHandler(session=make_session("admin"))
+        sentinel = object()
+        handler.database = sentinel
+        dispatch.dispatch_api(handler, "GET", "/api/me", {})
+        self.assertIs(handler.calls[0][1].db, sentinel)
+
+    def test_dispatch_falls_back_to_process_database(self):
+        sentinel = object()
+        with mock.patch.object(app_db, "_database", sentinel):
+            handler = RecordingHandler(session=make_session("admin"))
+            dispatch.dispatch_api(handler, "GET", "/api/me", {})
+        self.assertIs(handler.calls[0][1].db, sentinel)
 
     def test_dispatch_passes_path_params(self):
         handler = RecordingHandler(session=make_session("admin"))

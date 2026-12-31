@@ -9,6 +9,7 @@ __pycache__/
 .env
 *.env
 .mysql_test_password
+db_secret.json
 
 # 数据库备份、导出文件和运行日志
 backups/

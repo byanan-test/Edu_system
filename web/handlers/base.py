@@ -26,6 +26,9 @@ class BaseHandler(BaseHTTPRequestHandler):
 
     server_version = "StudentCMSWeb/2.0"
 
+    # 进程共享的 DatabaseManager，由服务启动时注入（见 web/app_db.py 与 web/web_app.py）
+    database = None
+
     def __init__(self, *args, **kwargs):
         self._body_read = False
         super().__init__(*args, **kwargs)

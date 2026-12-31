@@ -684,7 +684,6 @@ async function api(path, options = {}) {
 function handleSessionExpired() {
   token = "";
   currentUser = null;
-  loginPasswordTouched = false;
   sessionStorage.removeItem("cms_token");
   sessionStorage.removeItem("cms_user");
   appView.hidden = true;
@@ -3123,15 +3122,9 @@ async function bootApp() {
 $("#login-form").addEventListener("submit", async event => {
   event.preventDefault();
   const message = $("#login-message");
-  const dbPassword = $("#db-password").value;
   const username = $("#login-username").value.trim();
   const password = $("#login-password").value;
 
-  if (!dbPassword) {
-    message.className = "message error";
-    message.textContent = "请输入 MySQL 密码。";
-    return;
-  }
   if (!username || !password) {
     message.className = "message error";
     message.textContent = "请输入登录账号和登录密码。";
@@ -3139,12 +3132,12 @@ $("#login-form").addEventListener("submit", async event => {
   }
 
   message.className = "message";
-  message.textContent = "正在连接数据库并验证账号……";
+  message.textContent = "正在验证账号……";
 
   try {
     const data = await api("/api/login", {
       method: "POST",
-      body: { db_password: dbPassword, username, password },
+      body: { username, password },
     });
 
     token = data.token;
@@ -3152,7 +3145,6 @@ $("#login-form").addEventListener("submit", async event => {
     sessionStorage.setItem("cms_token", token);
     sessionStorage.setItem("cms_user", JSON.stringify(currentUser));
     message.textContent = "";
-    $("#db-password").value = "";
     $("#login-password").value = "";
     await bootApp();
   } catch (error) {
@@ -3174,8 +3166,6 @@ $("#logout-button").addEventListener("click", async () => {
   appView.hidden = true;
   loginView.hidden = false;
   renderCurrentUser();
-  loginPasswordTouched = false;
-  $("#db-password").value = "";
   $("#login-username").value = "admin";
   $("#login-password").value = "";
 });
@@ -3196,37 +3186,6 @@ $("#teacher-class-modal").addEventListener("click", event => {
   if (event.target === $("#teacher-class-modal")) closeTeacherClassModal();
 });
 
-async function loadDbConfig() {
-  try {
-    const config = await fetch("/api/config").then(response => response.json());
-    $("#db-user").value = `${config.user}@${config.host}:${config.port} / ${config.database}`;
-  } catch (_error) {
-    $("#db-user").value = "本机 MySQL";
-  }
-  sanitizeLoginAutofill();
-}
-
-let loginPasswordTouched = false;
-
-function sanitizeLoginAutofill() {
-  const dbUserValue = ($("#db-user") && $("#db-user").value) || "";
-  const usernameInput = $("#login-username");
-  const passwordInput = $("#login-password");
-  if (!usernameInput || !passwordInput) return;
-
-  if (!loginPasswordTouched) {
-    passwordInput.value = "";
-  }
-  const value = usernameInput.value.trim();
-  const polluted = !value
-    || value === dbUserValue
-    || value.includes("@localhost")
-    || value.includes("student_cms");
-  if (polluted) {
-    usernameInput.value = "admin";
-  }
-}
-
 function warnIfOpenedAsFile() {
   if (window.location.protocol !== "file:") return false;
 
@@ -3244,7 +3203,6 @@ function warnIfOpenedAsFile() {
   message.append(link);
   message.append(document.createTextNode(" 访问。"));
 
-  $("#db-password").disabled = true;
   $("#login-form button[type='submit']").disabled = true;
   return true;
 }
@@ -3277,14 +3235,6 @@ if (themeToggleButton) {
 }
 
 const openedAsFile = warnIfOpenedAsFile();
-loadDbConfig();
-setTimeout(sanitizeLoginAutofill, 600);
-setTimeout(sanitizeLoginAutofill, 1500);
-setTimeout(sanitizeLoginAutofill, 2500);
-$("#login-username").addEventListener("focus", sanitizeLoginAutofill);
-$("#login-password").addEventListener("input", () => {
-  loginPasswordTouched = true;
-});
 
 if (!openedAsFile && token) {
   bootApp().catch(() => handleSessionExpired());

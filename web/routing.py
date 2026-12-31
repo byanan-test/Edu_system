@@ -60,10 +60,10 @@ class RequestContext:
         self._teacher_class_ids = None
         self._teacher_scope_loaded = False
 
-    def attach_session(self, token, session):
-        """绑定已校验的会话信息。"""
+    def attach_session(self, token, session, db=None):
+        """绑定已校验的会话信息与本次请求使用的数据库。"""
         self.token = token
-        self.db = session["db"]
+        self.db = db
         self.user = session["user"]
         self.role = self.user.get("role")
 

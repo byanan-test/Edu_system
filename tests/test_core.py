@@ -3,8 +3,11 @@
 import csv
 from datetime import datetime
 import io
+import json
 import os
+from pathlib import Path
 import sys
+import tempfile
 import time
 import unittest
 
@@ -1105,11 +1108,13 @@ class SessionStoreTests(unittest.TestCase):
         web_sessions.SESSIONS.update(self._saved)
 
     def test_create_and_resolve_session_slides_expiry(self):
-        token = web_sessions.create_session("db", {"password": "x"}, {"id": 1, "username": "u"})
+        token = web_sessions.create_session({"id": 1, "username": "u"})
         session = web_sessions.resolve_session(token)
         self.assertIsNotNone(session)
         self.assertEqual(session["user"]["username"], "u")
         self.assertGreater(session["expires_at"], time.time())
+        # 会话只保存用户与过期时间，不再携带数据库管理器或 MySQL 连接配置
+        self.assertEqual(set(session), {"user", "expires_at"})
 
         old_expiry = session["expires_at"]
         web_sessions.resolve_session(token)
@@ -1120,9 +1125,9 @@ class SessionStoreTests(unittest.TestCase):
         self.assertNotIn(token, web_sessions.SESSIONS)
 
     def test_drop_user_sessions_keeps_current_token(self):
-        t1 = web_sessions.create_session(None, {}, {"id": 7, "username": "a"})
-        t2 = web_sessions.create_session(None, {}, {"id": 7, "username": "a"})
-        t3 = web_sessions.create_session(None, {}, {"id": 8, "username": "b"})
+        t1 = web_sessions.create_session({"id": 7, "username": "a"})
+        t2 = web_sessions.create_session({"id": 7, "username": "a"})
+        t3 = web_sessions.create_session({"id": 8, "username": "b"})
         web_sessions.drop_user_sessions(7, keep_token=t1)
         self.assertIn(t1, web_sessions.SESSIONS)
         self.assertNotIn(t2, web_sessions.SESSIONS)
@@ -1132,7 +1137,7 @@ class SessionStoreTests(unittest.TestCase):
         self.assertNotIn(t3, web_sessions.SESSIONS)
 
     def test_refresh_user_sessions_updates_profile(self):
-        token = web_sessions.create_session(None, {}, {"id": 9, "username": "c", "role": "teacher"})
+        token = web_sessions.create_session({"id": 9, "username": "c", "role": "teacher"})
         web_sessions.refresh_user_sessions(9, {"id": 9, "username": "c", "role": "teacher", "active": 1})
         self.assertEqual(web_sessions.SESSIONS[token]["user"]["active"], 1)
 
@@ -1683,9 +1688,9 @@ class UserEditSessionTests(unittest.TestCase):
         from web.handlers import users as users_module
         from web.handlers.users import UsersMixin
 
-        victim_session_1 = web_sessions.create_session(None, {}, {"id": 5, "username": "t1", "role": "teacher"})
-        victim_session_2 = web_sessions.create_session(None, {}, {"id": 5, "username": "t1", "role": "teacher"})
-        admin_token = web_sessions.create_session(None, {}, {"id": 1, "username": "admin", "role": "admin"})
+        victim_session_1 = web_sessions.create_session({"id": 5, "username": "t1", "role": "teacher"})
+        victim_session_2 = web_sessions.create_session({"id": 5, "username": "t1", "role": "teacher"})
+        admin_token = web_sessions.create_session({"id": 1, "username": "admin", "role": "admin"})
 
         def make_user(password_hash):
             return SimpleNamespace(
@@ -1786,9 +1791,7 @@ class ConcurrentSessionTests(unittest.TestCase):
         def worker(index):
             try:
                 for round_index in range(30):
-                    token = web_sessions.create_session(
-                        None, {}, {"id": index, "username": f"u{index}", "role": "teacher"}
-                    )
+                    token = web_sessions.create_session({"id": index, "username": f"u{index}", "role": "teacher"})
                     with tokens_lock:
                         tokens.append(token)
                     resolved = web_sessions.resolve_session(token)
@@ -1808,6 +1811,248 @@ class ConcurrentSessionTests(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertFalse(any(thread.is_alive() for thread in threads))
         self.assertGreaterEqual(len(tokens), 6 * 30)
+
+
+class LoginSeparationTests(unittest.TestCase):
+    """登录只校验应用账号：MySQL 凭据不进入登录请求、会话与请求上下文。"""
+
+    def setUp(self):
+        from web.handlers import auth as auth_module
+        from web.web_security import login_rate_key
+
+        self._saved = dict(web_sessions.SESSIONS)
+        web_sessions.SESSIONS.clear()
+        self.auth_module = auth_module
+        self.rate_key = login_rate_key("127.0.0.1", "admin")
+        auth_module.LOGIN_LIMITER.reset(self.rate_key)
+        self.addCleanup(self._restore_sessions)
+        self.addCleanup(auth_module.LOGIN_LIMITER.reset, self.rate_key)
+
+    def _restore_sessions(self):
+        web_sessions.SESSIONS.clear()
+        web_sessions.SESSIONS.update(self._saved)
+
+    def _make_user(self):
+        from types import SimpleNamespace
+
+        from password_utils import hash_password
+
+        return SimpleNamespace(
+            uid=1,
+            username="admin",
+            password_hash=hash_password("secret-123"),
+            display_name="系统管理员",
+            role="admin",
+            role_label="管理员",
+            status="active",
+            status_label="启用",
+            last_login_at=None,
+            student_id=None,
+            student_name=None,
+            student_no=None,
+            teacher_id=None,
+            teacher_name=None,
+            teacher_no=None,
+        )
+
+    def test_login_uses_shared_database_and_keeps_session_clean(self):
+        from unittest import mock
+
+        from web.handlers.auth import AuthMixin
+
+        shared_db = mock.MagicMock()
+        shared_db.list_tables.return_value = ["users", "students"]
+        fake_user = self._make_user()
+
+        class FakeUserDAO:
+            def __init__(self, db):
+                self.db = db
+
+            def get_by_username(self, username):
+                return fake_user if username == "admin" else None
+
+            def record_login(self, uid):
+                pass
+
+        class DummyHandler(AuthMixin):
+            database = shared_db
+
+            def __init__(self, payload):
+                self.payload = payload
+                self.client_address = ("127.0.0.1", 12345)
+                self.responses = []
+                self.audits = []
+
+            def read_json(self):
+                return self.payload
+
+            def send_json(self, status, payload):
+                self.responses.append((status, payload))
+
+            def audit(self, *args, **kwargs):
+                self.audits.append(args)
+
+        with mock.patch.object(self.auth_module, "UserDAO", FakeUserDAO):
+            handler = DummyHandler({"username": "admin", "password": "secret-123"})
+            handler.api_login(None)
+
+        status, payload = handler.responses[-1]
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["database"], self.auth_module.DB_NAME)
+        self.assertEqual(payload["tables"], ["users", "students"])
+        self.assertEqual(handler.audits[0][0], shared_db)
+
+        session = web_sessions.SESSIONS[payload["token"]]
+        self.assertEqual(set(session), {"user", "expires_at"})
+        self.assertEqual(session["user"]["username"], "admin")
+        self.assertNotIn("password", session["user"])
+
+        # 请求里额外带上 db_password 也会被忽略，仍然只校验应用账号密码
+        with mock.patch.object(self.auth_module, "UserDAO", FakeUserDAO):
+            bad = DummyHandler({"username": "admin", "password": "wrong", "db_password": "x"})
+            with self.assertRaises(ValueError) as raised:
+                bad.api_login(None)
+        self.assertIn("登录账号或密码错误", str(raised.exception))
+
+    def test_login_returns_503_when_server_database_missing(self):
+        from unittest import mock
+
+        from web.handlers.auth import AuthMixin
+
+        class DummyHandler(AuthMixin):
+            database = None
+            client_address = ("127.0.0.1", 12345)
+
+            def __init__(self):
+                self.responses = []
+
+            def read_json(self):
+                return {"username": "admin", "password": "secret-123"}
+
+            def send_json(self, status, payload):
+                self.responses.append((status, payload))
+
+            def audit(self, *args, **kwargs):
+                pass
+
+        handler = DummyHandler()
+        with mock.patch("web.handlers.auth.resolve_database", return_value=None):
+            handler.api_login(None)
+        status, payload = handler.responses[-1]
+        self.assertEqual(status, 503)
+        self.assertIn("数据库尚未就绪", payload["error"])
+
+
+class DatabaseConfigTests(unittest.TestCase):
+    """服务端数据库配置：环境变量优先于 db_secret.json，异常文件安全回退。"""
+
+    def _write_secret(self, payload):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "db_secret.json"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return str(path)
+
+    def test_loads_secret_file_and_env_overrides(self):
+        from db_config import load_db_config, load_db_name
+
+        secret = self._write_secret({"user": "cms_app", "password": "file-pwd", "port": 3307, "database": "cms_file"})
+        config = load_db_config(env={}, secret_file=secret)
+        self.assertEqual(config["user"], "cms_app")
+        self.assertEqual(config["password"], "file-pwd")
+        self.assertEqual(config["port"], 3307)
+        self.assertEqual(config["host"], "localhost")
+        self.assertEqual(load_db_name(env={}, secret_file=secret), "cms_file")
+
+        env = {
+            "MYSQL_USER": "root",
+            "MYSQL_PASSWORD": "env-pwd",
+            "MYSQL_PORT": "3308",
+            "MYSQL_HOST": "127.0.0.1",
+            "MYSQL_DATABASE": "cms_env",
+        }
+        config = load_db_config(env=env, secret_file=secret)
+        self.assertEqual(config["user"], "root")
+        self.assertEqual(config["password"], "env-pwd")
+        self.assertEqual(config["port"], 3308)
+        self.assertEqual(config["host"], "127.0.0.1")
+        self.assertEqual(load_db_name(env=env, secret_file=secret), "cms_env")
+
+    def test_missing_or_invalid_secret_file_falls_back_to_defaults(self):
+        from db_config import DEFAULT_CONFIG, DEFAULT_DB_NAME, load_db_config, load_db_name
+
+        missing = os.path.join(tempfile.gettempdir(), "cms-not-exists-secret.json")
+        self.assertEqual(load_db_config(env={}, secret_file=missing), DEFAULT_CONFIG)
+        self.assertEqual(load_db_name(env={}, secret_file=missing), DEFAULT_DB_NAME)
+
+        broken = self._write_secret(["not", "an", "object"])
+        self.assertEqual(load_db_config(env={}, secret_file=broken), DEFAULT_CONFIG)
+
+        # 非法端口回退到默认值
+        bad_port = self._write_secret({"port": "abc"})
+        self.assertEqual(load_db_config(env={}, secret_file=bad_port)["port"], 3306)
+
+
+class AppDatabaseRuntimeTests(unittest.TestCase):
+    """服务端共享数据库实例：启动时按配置建立，请求上下文优先取处理器注入的实例。"""
+
+    def test_open_database_prompts_only_when_password_missing(self):
+        from web import app_db
+
+        captured = {}
+
+        class FakeManager:
+            def __init__(self, config, db_name):
+                captured["config"] = config
+                captured["db_name"] = db_name
+
+            def init_database(self):
+                captured["initialized"] = True
+
+        original_manager = app_db.DatabaseManager
+        original_database = app_db.get_database()
+        app_db.DatabaseManager = FakeManager
+        self.addCleanup(setattr, app_db, "DatabaseManager", original_manager)
+        self.addCleanup(app_db.set_database, original_database)
+
+        prompts = []
+
+        def prompt(user):
+            prompts.append(user)
+            return "prompted-pwd"
+
+        db = app_db.open_database(
+            config={"host": "127.0.0.1", "user": "cms_app", "password": ""},
+            db_name="cms_test",
+            password_prompt=prompt,
+        )
+        self.assertIsInstance(db, FakeManager)
+        self.assertIs(app_db.get_database(), db)
+        self.assertEqual(prompts, ["cms_app"])
+        self.assertEqual(captured["config"]["password"], "prompted-pwd")
+        self.assertEqual(captured["db_name"], "cms_test")
+        self.assertTrue(captured["initialized"])
+
+        # 配置里已有密码时不再提示输入
+        def fail_prompt(user):  # pragma: no cover - 不应被调用
+            raise AssertionError("已配置密码时不应提示输入")
+
+        app_db.open_database(
+            config={"host": "127.0.0.1", "user": "cms_app", "password": "from-file"},
+            db_name="cms_test",
+            password_prompt=fail_prompt,
+        )
+        self.assertEqual(captured["config"]["password"], "from-file")
+
+    def test_resolve_database_prefers_handler_instance(self):
+        from web import app_db
+
+        handler = type("Handler", (), {"database": "handler-db"})()
+        previous = app_db.get_database()
+        app_db.set_database("process-db")
+        self.addCleanup(app_db.set_database, previous)
+        self.assertEqual(app_db.resolve_database(handler), "handler-db")
+        self.assertEqual(app_db.resolve_database(object()), "process-db")
 
 
 if __name__ == "__main__":

@@ -425,11 +425,11 @@ def main(argv=None):
     )
     options = parser.parse_args(argv)
 
-    password = os.getenv("MYSQL_PASSWORD")
+    password = DB_CONFIG.get("password")
     if not password:
         import getpass
 
-        password = getpass.getpass("请输入 MySQL 密码：")
+        password = getpass.getpass(f"请输入 MySQL 用户 {DB_CONFIG['user']} 的密码：")
 
     config = dict(DB_CONFIG)
     config["password"] = password

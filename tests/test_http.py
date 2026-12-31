@@ -82,12 +82,17 @@ class WebHttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("theme-toggle-button", body)
         self.assertIn("toast-container", body)
+        # 登录页只保留应用账号登录，不再出现 MySQL 密码输入
+        self.assertIn('id="login-password"', body)
+        self.assertNotIn("db-password", body)
+        self.assertNotIn("mysql_password", body)
 
         status, _, body = self.request("/app.js")
         self.assertIn("my-enrollment", body)
         self.assertIn("import-preview-card", body)
         self.assertIn("/api/audit-logs/cleanup", body)
         self.assertIn("target_class_id", body)
+        self.assertNotIn("db_password", body)
 
     def test_static_assets_are_versioned_for_cache_busting(self):
         version = web_static_assets.compute_asset_version(handler_base.WEB_DIR)
@@ -147,11 +152,20 @@ class WebHttpTests(unittest.TestCase):
         self.assertEqual(status, 401)
 
     def test_login_validation_errors(self):
+        # 登录接口只校验应用账号，不再需要也不接受数据库密码参数
         status, _, body = self.request("/api/login", method="POST", payload={})
         self.assertEqual(status, 400)
-        self.assertIn("MySQL", json.loads(body)["error"])
+        self.assertIn("用户名和密码", json.loads(body)["error"])
 
         status, _, body = self.request("/api/login", method="POST", payload={"db_password": "x"})
+        self.assertEqual(status, 400)
+        self.assertIn("用户名和密码", json.loads(body)["error"])
+
+        status, _, body = self.request(
+            "/api/login",
+            method="POST",
+            payload={"db_password": "x", "username": "admin"},
+        )
         self.assertEqual(status, 400)
         self.assertIn("用户名和密码", json.loads(body)["error"])
 
@@ -171,7 +185,7 @@ class WebHttpTests(unittest.TestCase):
             status, _, body = self.request(
                 "/api/login",
                 method="POST",
-                payload={"db_password": "x" * 64},
+                payload={"username": "x" * 64, "password": "y"},
             )
             self.assertEqual(status, 400)
             self.assertIn("过大", json.loads(body)["error"])
@@ -186,8 +200,6 @@ class WebHttpTests(unittest.TestCase):
         """向内存会话表注入一个测试会话，返回携带 X-Auth-Token 的请求头。"""
         token = f"test-token-{user.get('username', 'user')}"
         web_app.SESSIONS[token] = {
-            "db": db if db is not None else object(),
-            "config": {},
             "user": user,
             "expires_at": time.time() + 60,
         }

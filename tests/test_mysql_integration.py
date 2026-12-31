@@ -552,17 +552,18 @@ class MySqlIntegrationTests(unittest.TestCase):
         base = f"http://127.0.0.1:{port}"
         try:
             with (
-                mock.patch.object(auth_handler, "DB_CONFIG", self.config),
                 mock.patch.object(auth_handler, "DB_NAME", TEST_DB_NAME),
                 mock.patch.object(database, "SCHEMA_FILE", Path(self._temp_schema)),
+                mock.patch.object(web_app.WebRequestHandler, "database", self.manager),
             ):
                 self.manager.init_database()
 
+                # 登录只提交应用账号；数据库连接由服务端共享实例（handler.database）提供
                 status, body = http_request(
                     base,
                     "/api/login",
                     method="POST",
-                    payload={"db_password": MYSQL_PASSWORD, "username": "admin", "password": "admin123"},
+                    payload={"username": "admin", "password": "admin123"},
                 )
                 self.assertEqual(status, 200, body)
                 token = body["token"]

@@ -20,7 +20,7 @@ from csv_transfer import (
 )
 from dao.dao_utils import PagedQueryMixin
 from models.enrollment import Enrollment
-from gui.enrollment_window import (
+from models.enrollment_window import (
     default_semester,
     evaluate_window,
     normalize_datetime_text,

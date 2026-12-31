@@ -28,7 +28,7 @@ from database import DatabaseManager
 from db_config import DB_CONFIG
 from models.enrollment import Enrollment
 from dao.enrollment_dao import EnrollmentDAO
-from gui.enrollment_window import evaluate_window
+from models.enrollment_window import evaluate_window
 from dao.settings_dao import SettingsDAO
 
 MYSQL_PASSWORD = os.getenv("CMS_TEST_MYSQL_PASSWORD")

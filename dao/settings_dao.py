@@ -1,6 +1,6 @@
 """系统设置（键值表）数据访问对象。"""
 
-from gui.enrollment_window import (
+from models.enrollment_window import (
     DEFAULT_SETTINGS,
     validate_window_settings,
 )

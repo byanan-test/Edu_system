@@ -1,6 +1,6 @@
 # 学生教务管理系统（OOP / MySQL）
 
-基于 Python + MySQL 的教务管理系统，提供 **Web 版**（标准库 HTTP 服务 + 原生前端）与 **Tkinter 桌面版** 两套界面，核心业务包括专业、班级、学生、课程、选课与成绩管理。
+基于 Python + MySQL 的教务管理系统，提供 **Web 版**（标准库 HTTP 服务 + 原生前端），核心业务包括专业、班级、学生、课程、选课与成绩管理。
 
 ## 功能概览
 
@@ -18,7 +18,6 @@
 - **账号权限**：应用级用户登录，角色分为管理员、教师、学生；支持账号启用/停用、最近登录时间、本人修改密码和管理员重置密码；教师可绑定教师档案并按授权班级管理学生与选课成绩；学生账号必须绑定唯一学生档案，登录后只能访问本人信息、自助选课、成绩单和公告；密码使用 PBKDF2-HMAC-SHA256 加盐哈希存储；会话 2 小时滑动过期。
 - **安全加固**：同一 IP + 账号连续登录失败 5 次锁定 5 分钟；统一输出 CSP、X-Frame-Options、X-Content-Type-Options 等安全响应头；限制 JSON 请求体大小，防止异常大请求。
 - **Web 体验**：深色 / 浅色主题切换（本地记忆）、移动端响应式布局、操作 Toast 轻提示、搜索/筛选防抖、SVG 图表与导入预览弹窗。
-- **桌面版**：与 Web 版共享 DAO 与业务规则，支持专业管理、专业下拉联动与选课过滤。
 
 ## 快速开始
 
@@ -48,14 +47,6 @@ python web/web_app.py
    - 密码：`admin123`
 
 > 首次登录后建议点击右上角「修改密码」更换默认密码。管理员可先在「教师管理」维护教师档案并完成班级授权，再通过「开通账号」或「用户管理」创建教师账号；学生账号可在用户表单关联学生档案，也可在「学生管理」中点击「开通账号」。一个教师或学生档案最多绑定一个登录账号。管理员可停用账号或重置他人密码，重置和停用会使该账号已有会话失效。
-
-### 桌面版
-
-```bash
-python student_gui.py
-```
-
-启动后输入 MySQL 密码即可使用桌面界面。
 
 ### 模拟数据
 
@@ -133,8 +124,6 @@ python -m ruff check .
 | --- | --- |
 | **入口与启动** | |
 | `main.py` | 早期 JSON 控制台版本入口（legacy） |
-| `student_gui.py` | Tkinter 桌面版主窗口与启动入口 |
-| `gui_main.py` | 图形界面版启动入口（简版） |
 | `init_db.py` / `init_db.sql` | 数据库初始化入口与建库脚本（表结构、触发器、默认数据） |
 | `seed_courses.py` / `seed_mock_data.py` | 课程种子数据与 100 名模拟学生/选课成绩生成脚本 |
 | `启动Web版.bat` / `启动模拟数据.bat` / `备份数据库.bat` | 一键启动与备份脚本 |
@@ -147,14 +136,11 @@ python -m ruff check .
 | `models/students.py`、`models/studentcms.py` | 学生类与早期 JSON 版学生管理类 |
 | `models/classes.py`、`models/course.py`、`models/major.py`、`models/enrollment.py` | 班级、课程、专业、选课成绩实体 |
 | `models/teacher.py`、`models/user.py`、`models/announcement.py`、`models/audit_log.py` | 教师、系统用户、教学公告、操作审计日志实体 |
+| `models/enrollment_window.py` | 选课时间窗校验与开放状态计算（纯函数，供 DAO 与 Web 层共用） |
 | **dao/** | 数据访问对象 |
 | `dao/dao_utils.py` | DAO 分页、筛选、排序公共查询逻辑 |
 | `dao/*_dao.py` | 各业务模块数据访问对象（学生、班级、课程、专业、选课、教师、用户、公告、审计） |
 | `dao/stats_dao.py`、`dao/transcript_dao.py`、`dao/settings_dao.py` | 数据看板统计、成绩单聚合与绩点、系统设置读写 |
-| **gui/** | Tkinter 图形界面层 |
-| `gui/student_tab.py`、`gui/class_tab.py`、`gui/course_tab.py`、`gui/major_tab.py`、`gui/enrollment_tab.py` | 各模块管理选项卡 |
-| `gui/enrollment_window.py` | 选课时间窗校验计算（纯函数） |
-| `gui/gui_support.py` | 界面公共样式与小工具 |
 | **web/** | Web 层（后端 + 前端静态资源） |
 | `web/web_app.py` | Web 服务、REST 风格 API、登录与权限、审计埋点、CSV 导入导出入口 |
 | `web/web_helpers.py` | Web 层参数解析、实体构建、公告校验与序列化公共辅助 |

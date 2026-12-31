@@ -44,7 +44,7 @@ from database import DatabaseManager
 from db_config import DB_CONFIG, DB_NAME
 from models.enrollment import Enrollment
 from dao.enrollment_dao import EnrollmentDAO
-from gui.enrollment_window import evaluate_window
+from models.enrollment_window import evaluate_window
 from dao.major_dao import MajorDAO
 from password_utils import hash_password, verify_password
 from seed_mock_data import seed_mock_data

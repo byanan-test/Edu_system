@@ -1,8 +1,8 @@
 @echo off
-chcp 65001 >nul
+chcp 936 >nul
 cd /d "%~dp0"
-echo æ­£åœ¨å¯åŠ¨æ•™åŠ¡ç®¡ç†ç³»ç»Ÿ Web Demo...
-echo å¦‚æœªé…ç½®æ•°æ®åº“å¯†ç ï¼ˆçŽ¯å¢ƒå˜é‡ MYSQL_PASSWORD æˆ– db_secret.jsonï¼‰ï¼Œè¯·æŒ‰æç¤ºåœ¨çª—å£ä¸­è¾“å…¥ MySQL å¯†ç ã€‚
-echo æµè§ˆå™¨ä¼šè‡ªåŠ¨æ‰“å¼€ï¼Œå…³é—­æœ¬çª—å£å³å¯åœæ­¢æœåŠ¡ã€‚
+echo ÕýÔÚÆô¶¯½ÌÎñ¹ÜÀíÏµÍ³ Web Demo...
+echo ÈçÎ´ÅäÖÃÊý¾Ý¿âÃÜÂë£¨»·¾³±äÁ¿ MYSQL_PASSWORD »ò db_secret.json£©£¬Çë°´ÌáÊ¾ÔÚ´°¿ÚÖÐÊäÈë MySQL ÃÜÂë¡£
+echo ä¯ÀÀÆ÷»á×Ô¶¯´ò¿ª£¬¹Ø±Õ±¾´°¿Ú¼´¿ÉÍ£Ö¹·þÎñ¡£
 ".venv\Scripts\python.exe" web\web_app.py
 pause

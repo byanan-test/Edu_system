@@ -1,5 +1,5 @@
 @echo off
-chcp 65001 >nul
+chcp 936 >nul
 setlocal
 
 set "MYSQL_BIN=C:\Program Files\MySQL\MySQL Server 8.4\bin"
@@ -10,8 +10,8 @@ if not exist "%BACKUP_DIR%" mkdir "%BACKUP_DIR%"
 for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd_HHmmss"') do set "TS=%%i"
 set "BACKUP_FILE=%BACKUP_DIR%\student_cms_%TS%.sql"
 
-echo æ­£åœ¨å¤‡ä»½ student_cms æ•°æ®åº“...
-echo å¤‡ä»½æ–‡ä»¶ï¼š%BACKUP_FILE%
+echo ÕıÔÚ±¸·İ student_cms Êı¾İ¿â...
+echo ±¸·İÎÄ¼ş£º%BACKUP_FILE%
 echo.
 
 "%MYSQL_BIN%\mysqldump.exe" -u root -p ^
@@ -23,10 +23,10 @@ echo.
 
 if %errorlevel%==0 (
   echo.
-  echo å¤‡ä»½å®Œæˆã€‚
+  echo ±¸·İÍê³É¡£
 ) else (
   echo.
-  echo å¤‡ä»½å¤±è´¥ï¼Œè¯·æ£€æŸ¥ MySQL è·¯å¾„ã€root å¯†ç å’Œ MySQL æœåŠ¡çŠ¶æ€ã€‚
+  echo ±¸·İÊ§°Ü£¬Çë¼ì²é MySQL Â·¾¶¡¢root ÃÜÂëºÍ MySQL ·şÎñ×´Ì¬¡£
 )
 
 pause

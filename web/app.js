@@ -3196,7 +3196,7 @@ $("#logout-button").addEventListener("click", async () => {
   appView.hidden = true;
   loginView.hidden = false;
   renderCurrentUser();
-  $("#login-username").value = "admin";
+  $("#login-username").value = "";
   $("#login-password").value = "";
 });
 

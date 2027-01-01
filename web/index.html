@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#1e3a8a">
-  <title>教务管理系统 Web Demo</title>
+  <title>教务管理系统</title>
   <script>
     // 提前应用已保存的主题，避免页面闪烁。
     (function () {
@@ -27,24 +27,40 @@
 <body>
   <section id="login-view" class="login-page">
     <form id="login-form" class="login-card" autocomplete="off">
-      <div class="login-logo">教</div>
-      <h1>教务管理系统</h1>
-      <p>Web Demo · MySQL 数据版。数据库连接由服务端统一配置，这里只校验应用账号密码（PBKDF2 哈希存储）。</p>
-
-      <div class="form-group">
-        <label for="login-username">登录账号</label>
-        <input id="login-username" name="app_username" type="text" autocomplete="off"
-               value="admin" placeholder="默认管理员 admin">
+      <aside class="login-brand">
+        <div class="login-brand-head">
+          <span class="login-logo">教</span>
+          <span class="login-brand-title">教务管理系统</span>
+        </div>
+        <div class="login-brand-main">
+          <h1>让教学管理<br>更高效、更清晰</h1>
+          <p>覆盖学籍、课程、选课与成绩的一体化教务平台</p>
+          <ul class="login-brand-points">
+            <li>学籍与班级统一管理</li>
+            <li>课程容量与在线选课</li>
+            <li>教师任课与成绩录入</li>
+          </ul>
+        </div>
+        <div class="login-brand-foot">教务管理系统</div>
+      </aside>
+      <div class="login-panel">
+        <div class="login-panel-head">
+          <h2>欢迎登录</h2>
+          <p>请输入教务账号和密码进入系统</p>
+        </div>
+        <div class="form-group">
+          <label for="login-username">登录账号</label>
+          <input id="login-username" name="app_username" type="text" autocomplete="off"
+                 placeholder="请输入登录账号">
+        </div>
+        <div class="form-group">
+          <label for="login-password">登录密码</label>
+          <input id="login-password" name="app_password" type="password" autocomplete="new-password"
+                 placeholder="请输入登录密码">
+        </div>
+        <button class="btn-primary" type="submit">登录系统</button>
+        <div id="login-message" class="message"></div>
       </div>
-
-      <div class="form-group">
-        <label for="login-password">登录密码</label>
-        <input id="login-password" name="app_password" type="password" autocomplete="new-password"
-               placeholder="默认密码 admin123">
-      </div>
-
-      <button class="btn-primary" type="submit">登录系统</button>
-      <div id="login-message" class="message">首次使用默认管理员：admin / admin123</div>
     </form>
   </section>
 
@@ -52,7 +68,6 @@
     <header class="app-header">
       <div class="app-title">
         <h1>教务管理系统</h1>
-        <span>Educational Management System · Web + MySQL</span>
       </div>
       <div class="header-actions">
         <span id="current-user" class="current-user"></span>

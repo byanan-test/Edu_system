@@ -66,7 +66,7 @@ class AuthMixin:
                 username=username,
                 role=user.role if user else "",
             )
-            raise ValueError(f"登录账号或密码错误{hint}。默认管理员账号为 admin，初始密码为 admin123。")
+            raise ValueError(f"登录账号或密码错误{hint}。")
         if user.status != "active":
             self.audit(
                 db,

@@ -8,8 +8,14 @@ select = ["E", "F", "W"]
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-# web/web_app.py 需先执行 sys.path 引导再导入项目顶层模块，允许导入语句不全部置顶
+# 入口与测试夹具需先执行 sys.path 引导再导入项目顶层模块，允许导入语句不全部置顶
 "web/web_app.py" = ["E402"]
+"tests/**/conftest.py" = ["E402"]
 
 [tool.ruff.format]
 quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-ra"

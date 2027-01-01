@@ -30,36 +30,126 @@
       <aside class="login-brand">
         <div class="login-brand-head">
           <span class="login-logo">教</span>
-          <span class="login-brand-title">教务管理系统</span>
+          <div class="login-brand-heading">
+            <span class="login-brand-title">教务管理系统</span>
+            <span class="login-brand-subtitle">教学运行管理平台</span>
+          </div>
         </div>
         <div class="login-brand-main">
           <h1>让教学管理<br>更高效、更清晰</h1>
           <p>覆盖学籍、课程、选课与成绩的一体化教务平台</p>
-          <ul class="login-brand-points">
-            <li>学籍与班级统一管理</li>
-            <li>课程容量与在线选课</li>
-            <li>教师任课与成绩录入</li>
-          </ul>
+          <div class="login-brand-cards">
+            <div class="login-brand-card">
+              <span class="login-brand-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                  <circle cx="9" cy="7" r="4"/>
+                  <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                </svg>
+              </span>
+              <strong>多角色协同</strong>
+              <span>管理员 / 教师 / 学生</span>
+            </div>
+            <div class="login-brand-card">
+              <span class="login-brand-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m12 2 9 5-9 5-9-5 9-5Z"/>
+                  <path d="m3 12 9 5 9-5"/>
+                  <path d="m3 17 9 5 9-5"/>
+                </svg>
+              </span>
+              <strong>全流程覆盖</strong>
+              <span>学籍 · 选课 · 成绩</span>
+            </div>
+            <div class="login-brand-card">
+              <span class="login-brand-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
+                  <path d="m9 12 2 2 4-4"/>
+                </svg>
+              </span>
+              <strong>操作可追溯</strong>
+              <span>操作日志完整记录</span>
+            </div>
+          </div>
         </div>
-        <div class="login-brand-foot">教务管理系统</div>
+        <div class="login-brand-foot">
+          <span class="login-brand-dot"></span>
+          <span>安全登录 · 账号与操作全程留痕</span>
+        </div>
+        <svg class="login-brand-wave" viewBox="0 0 560 180" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0,120 C120,40 240,180 360,110 C440,62 510,86 560,58 L560,180 L0,180 Z"
+                fill="rgba(255,255,255,0.07)"/>
+          <path d="M0,146 C140,96 250,170 390,124 C470,98 530,112 560,96 L560,180 L0,180 Z"
+                fill="rgba(255,255,255,0.06)"/>
+        </svg>
       </aside>
       <div class="login-panel">
+        <div class="login-panel-top">
+          <span class="login-panel-tag"><span class="login-tag-dot"></span>账号登录</span>
+          <button id="login-theme-toggle" class="login-theme-toggle" type="button"
+                  aria-label="切换深色或浅色模式">
+            <svg class="login-theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+            <span id="login-theme-toggle-text">深色模式</span>
+          </button>
+        </div>
         <div class="login-panel-head">
           <h2>欢迎登录</h2>
           <p>请输入教务账号和密码进入系统</p>
         </div>
         <div class="form-group">
           <label for="login-username">登录账号</label>
-          <input id="login-username" name="app_username" type="text" autocomplete="off"
-                 placeholder="请输入登录账号">
+          <div class="login-input-wrap">
+            <svg class="login-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 21a8 8 0 0 0-16 0"/>
+              <circle cx="12" cy="7" r="4"/>
+            </svg>
+            <input id="login-username" name="app_username" type="text" autocomplete="off"
+                   placeholder="请输入登录账号">
+          </div>
         </div>
         <div class="form-group">
           <label for="login-password">登录密码</label>
-          <input id="login-password" name="app_password" type="password" autocomplete="new-password"
-                 placeholder="请输入登录密码">
+          <div class="login-input-wrap">
+            <svg class="login-field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="11" width="16" height="10" rx="2"/>
+              <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+            </svg>
+            <input id="login-password" name="app_password" type="password" autocomplete="new-password"
+                   placeholder="请输入登录密码">
+            <button id="login-password-toggle" class="login-password-toggle" type="button"
+                    aria-label="显示密码">显示</button>
+          </div>
         </div>
-        <button class="btn-primary" type="submit">登录系统</button>
+        <div class="login-options">
+          <label class="login-remember">
+            <input id="login-remember" type="checkbox">
+            <span>记住账号</span>
+          </label>
+          <span class="login-help">忘记密码请联系管理员</span>
+        </div>
+        <button class="btn-primary login-submit" type="submit">
+          <span>登录系统</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14"/>
+            <path d="m13 6 6 6-6 6"/>
+          </svg>
+        </button>
         <div id="login-message" class="message"></div>
+        <div class="login-panel-foot">
+          <span>账号由教务管理员统一分配</span>
+          <span>© 2026 教务管理系统</span>
+        </div>
       </div>
     </form>
   </section>

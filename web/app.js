@@ -3174,6 +3174,14 @@ $("#login-form").addEventListener("submit", async event => {
     currentUser = data.user;
     sessionStorage.setItem("cms_token", token);
     sessionStorage.setItem("cms_user", JSON.stringify(currentUser));
+    if (loginRemember) {
+      try {
+        if (loginRemember.checked) localStorage.setItem("cms_login_username", username);
+        else localStorage.removeItem("cms_login_username");
+      } catch (_error) {
+        // 本地存储不可用时忽略记住账号。
+      }
+    }
     message.textContent = "";
     $("#login-password").value = "";
     await bootApp();
@@ -3196,8 +3204,15 @@ $("#logout-button").addEventListener("click", async () => {
   appView.hidden = true;
   loginView.hidden = false;
   renderCurrentUser();
-  $("#login-username").value = "";
+  $("#login-username").value = loginRemember && loginRemember.checked ? $("#login-username").value.trim() : "";
   $("#login-password").value = "";
+  if (loginPasswordInput) {
+    loginPasswordInput.type = "password";
+    if (loginPasswordToggle) {
+      loginPasswordToggle.textContent = "显示";
+      loginPasswordToggle.setAttribute("aria-label", "显示密码");
+    }
+  }
 });
 
 $("#change-password-button").addEventListener("click", () => {
@@ -3247,6 +3262,8 @@ function applyTheme(theme) {
   }
   const button = $("#theme-toggle-button");
   if (button) button.textContent = isDark ? "浅色模式" : "深色模式";
+  const loginButtonText = $("#login-theme-toggle-text");
+  if (loginButtonText) loginButtonText.textContent = isDark ? "浅色模式" : "深色模式";
 }
 
 let currentTheme = "light";
@@ -3262,6 +3279,37 @@ if (themeToggleButton) {
   themeToggleButton.addEventListener("click", () => {
     applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
   });
+}
+
+const loginThemeToggleButton = $("#login-theme-toggle");
+if (loginThemeToggleButton) {
+  loginThemeToggleButton.addEventListener("click", () => {
+    applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  });
+}
+
+const loginUsernameInput = $("#login-username");
+const loginPasswordInput = $("#login-password");
+const loginPasswordToggle = $("#login-password-toggle");
+if (loginPasswordToggle && loginPasswordInput) {
+  loginPasswordToggle.addEventListener("click", () => {
+    const showPassword = loginPasswordInput.type === "password";
+    loginPasswordInput.type = showPassword ? "text" : "password";
+    loginPasswordToggle.textContent = showPassword ? "隐藏" : "显示";
+    loginPasswordToggle.setAttribute("aria-label", showPassword ? "隐藏密码" : "显示密码");
+    loginPasswordInput.focus();
+  });
+}
+
+const loginRemember = $("#login-remember");
+try {
+  const savedUsername = localStorage.getItem("cms_login_username") || "";
+  if (savedUsername && loginUsernameInput) {
+    loginUsernameInput.value = savedUsername;
+    if (loginRemember) loginRemember.checked = true;
+  }
+} catch (_error) {
+  // 本地存储不可用时忽略记住账号。
 }
 
 const openedAsFile = warnIfOpenedAsFile();

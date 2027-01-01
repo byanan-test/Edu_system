@@ -1,5 +1,7 @@
 """通用资源接口：统计/成绩单/选课设置/模拟数据/选项与业务表 CRUD。"""
 
+from pathlib import Path
+
 from csv_transfer import build_transcript_export
 from dao.class_dao import ClassDAO
 from dao.course_dao import CourseDAO
@@ -10,7 +12,7 @@ from dao.student_dao import StudentDAO
 from dao.teacher_dao import TeacherDAO
 from dao.transcript_dao import TranscriptDAO
 from models.enrollment_window import evaluate_window
-from seed_mock_data import seed_mock_data
+from seed_mock_data import cleanup_mock_data, seed_mock_data
 from web.constants import RESOURCE_DAO, RESOURCE_LABELS, TEACHER_WRITABLE_RESOURCES
 from web.permissions import teacher_teaches_course
 from web.validators import (
@@ -47,6 +49,24 @@ class ResourcesMixin:
             "生成模拟数据：新增学生 "
             f"{result.get('students_created', 0)} 名、"
             f"选课 {result.get('enrollments_created', 0)} 条",
+        )
+        self.send_json(200, result)
+
+    def api_mock_clean(self, ctx):
+        """清除模拟学生、其选课记录与种子创建的空模拟班级；访问角色由路由表限制为管理员。"""
+        db = ctx.db
+        backup_dir = Path(__file__).resolve().parents[2] / "backups"
+        result = cleanup_mock_data(db, backup_dir=str(backup_dir))
+        self.audit(
+            db,
+            ctx.user,
+            "clean",
+            "students",
+            None,
+            "清除模拟数据：删除学生 "
+            f"{result.get('students_deleted', 0)} 名、"
+            f"选课 {result.get('enrollments_deleted', 0)} 条、"
+            f"班级 {result.get('classes_deleted', 0)} 个",
         )
         self.send_json(200, result)
 

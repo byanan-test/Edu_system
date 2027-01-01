@@ -101,6 +101,7 @@ class RouteMatchingTests(unittest.TestCase):
 
     def test_admin_and_teacher_routes(self):
         self.assertRoute("POST", "/api/mock/seed", "admin", "api_mock_seed")
+        self.assertRoute("POST", "/api/mock/clean", "admin", "api_mock_clean")
         self.assertRoute("GET", "/api/users", "admin", "api_users")
         self.assertRoute("POST", "/api/users/3/reset-password", "admin", "api_users")
         self.assertRoute("GET", "/api/audit-logs/export", "admin", "api_audit_logs")

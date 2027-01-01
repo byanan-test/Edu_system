@@ -2862,5 +2862,53 @@ class ResourceEnrollmentGuardTests(unittest.TestCase):
         self.assertEqual(len(updated), 1)
 
 
+class MockDataCleanTests(unittest.TestCase):
+    """看板「清除模拟数据」接口：调用清理逻辑、写入审计并返回统计。"""
+
+    def test_api_mock_clean_calls_cleanup_and_audits(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from web.handlers import resources as resources_module
+        from web.handlers.resources import ResourcesMixin
+
+        class DummyHandler(ResourcesMixin):
+            def __init__(self):
+                self.responses = []
+                self.audits = []
+
+            def send_json(self, status, payload):
+                self.responses.append((status, payload))
+
+            def audit(self, *args, **kwargs):
+                self.audits.append(args)
+
+        handler = DummyHandler()
+        ctx = SimpleNamespace(db="DB", user={"id": 1, "role": "admin"}, role="admin")
+        captured = {}
+
+        def fake_cleanup(db, backup_dir=None):
+            captured["db"] = db
+            captured["backup_dir"] = backup_dir
+            return {
+                "students_deleted": 100,
+                "enrollments_deleted": 250,
+                "classes_deleted": 3,
+                "students_skipped": 1,
+                "skipped_student_nos": ["MOCK2026001"],
+                "backup_file": "backups/mock_cleanup_x.json",
+            }
+
+        with mock.patch.object(resources_module, "cleanup_mock_data", fake_cleanup):
+            handler.api_mock_clean(ctx)
+
+        self.assertEqual(captured["db"], "DB")
+        self.assertTrue(str(captured["backup_dir"]).endswith("backups"))
+        self.assertEqual(handler.responses[-1][0], 200)
+        self.assertEqual(handler.responses[-1][1]["students_deleted"], 100)
+        self.assertEqual(handler.audits[-1][2], "clean")
+        self.assertIn("清除模拟数据", handler.audits[-1][5])
+
+
 if __name__ == "__main__":
     unittest.main()

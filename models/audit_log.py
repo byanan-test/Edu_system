@@ -19,6 +19,7 @@ class AuditLog:
         "lock": "锁定成绩",
         "unlock": "解锁成绩",
         "seed": "生成模拟数据",
+        "clean": "清除模拟数据",
     }
     STATUS_LABELS = {
         "success": "成功",

@@ -122,6 +122,7 @@ const MODULES = {
           { value: "reset_password", label: "重置密码" },
           { value: "assign_classes", label: "班级授权" },
           { value: "seed", label: "生成模拟数据" },
+          { value: "clean", label: "清除模拟数据" },
         ],
         emptyLabel: "全部操作",
       },
@@ -2431,6 +2432,29 @@ async function seedMockData() {
   }
 }
 
+async function cleanMockData() {
+  if (!confirm("将删除全部 MOCK2026 开头的模拟学生、其选课记录及种子创建的空模拟班级（已绑定登录账号的学生会跳过，删除前自动备份），是否继续？")) {
+    return;
+  }
+  try {
+    setStatus("正在清除模拟数据，请稍候……");
+    const result = await api("/api/mock/clean", { method: "POST" });
+    await loadDashboard();
+    let message = `模拟数据清除完成：删除学生 ${result.students_deleted} 名、选课 ${result.enrollments_deleted} 条、空班级 ${result.classes_deleted} 个。`;
+    if (result.students_skipped > 0) {
+      message += `跳过已绑定账号的学生 ${result.students_skipped} 名。`;
+    }
+    if (result.backup_file) {
+      message += `\n清理前备份：${result.backup_file}`;
+    }
+    setStatus(message);
+    alert(message);
+  } catch (error) {
+    setStatus(error.message);
+    alert(error.message);
+  }
+}
+
 async function loadDashboard() {
   const root = $("#dashboard-root");
   if (!root) return;
@@ -2452,6 +2476,12 @@ async function loadDashboard() {
             type: "button",
             text: "生成模拟数据",
             onclick: () => seedMockData(),
+          }),
+          h("button", {
+            class: "btn-danger btn-small",
+            type: "button",
+            text: "清除模拟数据",
+            onclick: () => cleanMockData(),
           }),
         ]),
       ]),

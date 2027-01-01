@@ -171,6 +171,13 @@ ROUTES: Tuple[Route, ...] = (
         forbidden="只有管理员可以生成模拟数据。",
     ),
     Route(
+        "POST",
+        "/api/mock/clean",
+        "api_mock_clean",
+        roles=ADMIN_ONLY,
+        forbidden="只有管理员可以清除模拟数据。",
+    ),
+    Route(
         "*",
         "/api/users/**",
         "api_users",

@@ -309,6 +309,7 @@ class WebHttpTests(unittest.TestCase):
 
         cases = (
             ("/api/mock/seed", "POST", "生成模拟数据"),
+            ("/api/mock/clean", "POST", "清除模拟数据"),
             ("/api/users", "POST", "管理用户账号"),
             ("/api/teachers/3/classes", "GET", "分配教师班级"),
             ("/api/import/students", "POST", "批量导入"),

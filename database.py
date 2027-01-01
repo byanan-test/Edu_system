@@ -71,10 +71,9 @@ class DatabaseManager:
 
     def connect_server(self):
         """连接 MySQL 服务，但不指定具体数据库，用于执行建库脚本。"""
-        return pymysql.connect(
-            **self.server_config,
-            client_flag=CLIENT.MULTI_STATEMENTS,
-        )
+        config = dict(self.server_config)
+        config["cursorclass"] = DictCursor
+        return pymysql.connect(**config)
 
     def connect_database(self):
         """返回当前教务库的连接（默认来自空闲连接池）；close() 时归还复用。"""

@@ -8,13 +8,32 @@ from password_utils import hash_password, verify_password
 from web.app_db import resolve_database
 from web.sessions import create_session, drop_session, drop_user_sessions
 from web.web_helpers import clean_text, user_to_dict, validate_password
-from web.web_security import LoginRateLimiter, login_rate_key
+from web.web_security import LoginRateLimiter, login_ip_rate_key, login_rate_key
 
 LOGIN_LIMITER = LoginRateLimiter(
     max_attempts=5,
     window_seconds=300,
     lock_seconds=300,
 )
+# 同一来源 IP 在窗口期内针对不同账号的失败次数总上限，防止换账号撞库绕过单账号锁定
+LOGIN_IP_LIMITER = LoginRateLimiter(
+    max_attempts=20,
+    window_seconds=300,
+    lock_seconds=300,
+)
+
+DEFAULT_ADMIN_PASSWORD = "admin123"
+
+
+def default_admin_password_in_use(db):
+    """判断管理员账号是否仍在使用文档中的默认初始密码。"""
+    try:
+        user = UserDAO(db).get_by_username("admin")
+    except Exception:
+        return False
+    if user is None:
+        return False
+    return verify_password(DEFAULT_ADMIN_PASSWORD, user.password_hash)
 
 
 class AuthMixin:
@@ -39,9 +58,23 @@ class AuthMixin:
 
         ip = self.client_address[0] if self.client_address else ""
         LOGIN_LIMITER.prune()
+        LOGIN_IP_LIMITER.prune()
         rate_key = login_rate_key(ip, username)
-        retry_after = LOGIN_LIMITER.retry_after(rate_key)
+        ip_key = login_ip_rate_key(ip)
+        retry_after = max(LOGIN_LIMITER.retry_after(rate_key), LOGIN_IP_LIMITER.retry_after(ip_key))
         if retry_after > 0:
+            # 被限流拒绝的请求同样留痕，便于在审计日志中发现暴力破解
+            self.audit(
+                db,
+                None,
+                "login_blocked",
+                "users",
+                None,
+                f"登录失败次数过多，已拒绝请求（IP：{ip}）",
+                status="failed",
+                username=username,
+                role="",
+            )
             self.send_json(
                 429,
                 {
@@ -54,6 +87,8 @@ class AuthMixin:
         user = user_dao.get_by_username(username)
         if user is None or not verify_password(password, user.password_hash):
             locked = LOGIN_LIMITER.record_failure(rate_key)
+            ip_locked = LOGIN_IP_LIMITER.record_failure(ip_key)
+            locked = locked or ip_locked
             hint = f"，已临时锁定 {locked} 秒" if locked else ""
             self.audit(
                 db,
@@ -82,6 +117,7 @@ class AuthMixin:
             raise ValueError("该账号已停用，请联系管理员。")
 
         LOGIN_LIMITER.reset(rate_key)
+        LOGIN_IP_LIMITER.reset(ip_key)
         user_dao.record_login(user.uid)
         user.last_login_at = datetime.now().replace(microsecond=0)
 

@@ -4,7 +4,9 @@ import csv
 import io
 import json
 import os
+import time
 import traceback
+from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 
 from csv_transfer import sanitize_csv_cell
@@ -36,6 +38,21 @@ class BaseHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         """简化控制台访问日志。"""
         print(f"[{self.log_date_time_string()}] {fmt % args}")
+
+    def parse_request(self):
+        """记录请求开始时间，供访问日志输出耗时。"""
+        self._request_started_at = time.perf_counter()
+        return super().parse_request()
+
+    def log_request(self, code="-", size="-"):
+        """访问日志在标准格式后附加本次请求耗时（毫秒）。"""
+        if isinstance(code, HTTPStatus):
+            code = code.value
+        elapsed = ""
+        started_at = getattr(self, "_request_started_at", None)
+        if started_at is not None:
+            elapsed = f" {int((time.perf_counter() - started_at) * 1000)}ms"
+        self.log_message('"%s" %s %s%s', self.requestline, str(code), str(size), elapsed)
 
     def _discard_unread_body(self):
         """响应前丢弃尚未读取的请求体。

@@ -113,6 +113,7 @@ ROUTES: Tuple[Route, ...] = (
     # ---- 公开接口：无需登录 ----
     Route("POST", "/api/login", "api_login", public=True),
     Route("GET", "/api/config", "api_config", public=True),
+    Route("GET", "/api/health", "api_health", public=True),
     # ---- 登录后通用接口：任意已登录角色 ----
     Route("POST", "/api/logout", "api_logout"),
     Route("GET", "/api/me", "api_me"),

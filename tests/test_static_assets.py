@@ -15,6 +15,7 @@ class StaticAssetTests(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp_dir.cleanup)
         self.web_dir = self.temp_dir.name
+        self.write("boot.js", "console.log('boot');")
         self.write("styles.css", "body { color: #111; }")
         self.write("app.js", "console.log('cms');")
         self.write_bytes("favicon.ico", b"\x00\x00\x01\x00ico-v1")
@@ -22,6 +23,7 @@ class StaticAssetTests(unittest.TestCase):
             "index.html",
             '<link rel="icon" href="/favicon.ico?v=__ASSET_VERSION__">'
             '<link rel="stylesheet" href="/styles.css?v=__ASSET_VERSION__">'
+            '<script src="/boot.js?v=__ASSET_VERSION__"></script>'
             '<script src="/app.js?v=__ASSET_VERSION__"></script>',
         )
 
@@ -72,6 +74,7 @@ class StaticAssetTests(unittest.TestCase):
         html = body.decode("utf-8")
         self.assertIn(f"/favicon.ico?v={version}", html)
         self.assertIn(f"/styles.css?v={version}", html)
+        self.assertIn(f"/boot.js?v={version}", html)
         self.assertIn(f"/app.js?v={version}", html)
         self.assertNotIn("__ASSET_VERSION__", html)
 
@@ -84,6 +87,10 @@ class StaticAssetTests(unittest.TestCase):
         for request_version in (None, "", "stale"):
             _, cache_control = static_assets.load_static("app.js", request_version, self.web_dir)
             self.assertEqual(cache_control, "no-store", request_version)
+
+        boot_body, boot_cache = static_assets.load_static("boot.js", version, self.web_dir)
+        self.assertEqual(boot_body, b"console.log('boot');")
+        self.assertEqual(boot_cache, static_assets.CACHE_IMMUTABLE)
 
         # 图标按二进制原样返回，同样遵循版本化缓存策略
         icon, cache_control = static_assets.load_static("favicon.ico", version, self.web_dir)

@@ -1,0 +1,53 @@
+services:
+  db:
+    image: mysql:8.4
+    container_name: student-cms-db
+    restart: unless-stopped
+    # 应用账号需要创建触发器同步专业字段；开启该选项避免 MySQL 8.4 默认 binlog 限制
+    command:
+      - --log-bin-trust-function-creators=1
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-student_cms}
+      MYSQL_USER: ${MYSQL_USER:-cms_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 中设置 MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 中设置 MYSQL_ROOT_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - cms_network
+
+  web:
+    build: .
+    image: student-cms-web:latest
+    container_name: student-cms-web
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8000
+      OPEN_BROWSER: "0"
+      MYSQL_HOST: db
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-student_cms}
+      MYSQL_USER: ${MYSQL_USER:-cms_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 中设置 MYSQL_PASSWORD}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?请在 .env 中设置 ADMIN_PASSWORD}
+    ports:
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - cms_network
+
+volumes:
+  mysql_data:
+    name: student_cms_mysql_data
+
+networks:
+  cms_network:
+    name: student_cms_network

@@ -66,16 +66,16 @@ class WebHttpTests(unittest.TestCase):
                 exc.close()
 
     def test_static_pages_and_security_headers(self):
-        for path in ("/", "/styles.css", "/app.js"):
+        for path in ("/", "/boot.js", "/styles.css", "/app.js"):
             status, headers, body = self.request(path)
             self.assertEqual(status, 200, path)
             self.assertTrue(body.strip(), path)
             self.assertEqual(headers.get("X-Content-Type-Options"), "nosniff")
             self.assertEqual(headers.get("X-Frame-Options"), "DENY")
-            self.assertIn(
-                "default-src 'self'",
-                headers.get("Content-Security-Policy", ""),
-            )
+            csp = headers.get("Content-Security-Policy", "")
+            self.assertIn("default-src 'self'", csp)
+            self.assertIn("script-src 'self'", csp)
+            self.assertNotIn("unsafe-inline", csp)
             self.assertEqual(headers.get("Cache-Control"), "no-store")
 
         status, _, body = self.request("/")
@@ -105,10 +105,11 @@ class WebHttpTests(unittest.TestCase):
         self.assertIn(f"/styles.css?v={version}", body)
         self.assertIn(f"/app.js?v={version}", body)
         self.assertIn(f"/favicon.ico?v={version}", body)
+        self.assertIn(f"/boot.js?v={version}", body)
         self.assertNotIn("__ASSET_VERSION__", body)
 
         # 带当前版本号的资源可长期强缓存
-        for path in (f"/styles.css?v={version}", f"/app.js?v={version}"):
+        for path in (f"/boot.js?v={version}", f"/styles.css?v={version}", f"/app.js?v={version}"):
             status, headers, _ = self.request(path)
             self.assertEqual(status, 200, path)
             self.assertEqual(headers.get("Cache-Control"), web_static_assets.CACHE_IMMUTABLE, path)

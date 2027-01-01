@@ -637,7 +637,13 @@ function h(tag, attrs = {}, children = []) {
     if (value === null || value === undefined) return;
     if (key === "class") node.className = value;
     else if (key === "text") node.textContent = value;
-    else if (key.startsWith("on") && typeof value === "function") {
+    else if (key === "style" && typeof value === "object") {
+      // 样式逐项写入 CSSOM，不使用 style 属性字符串，避免被 CSP 的 style-src 拦截。
+      Object.entries(value).forEach(([prop, propValue]) => {
+        if (propValue === null || propValue === undefined) return;
+        node.style[prop] = String(propValue);
+      });
+    } else if (key.startsWith("on") && typeof value === "function") {
       node.addEventListener(key.slice(2).toLowerCase(), value);
     } else {
       node.setAttribute(key, value);
@@ -1153,7 +1159,7 @@ function renderModule() {
   const headRow = h("tr");
   config.columns.forEach(column => {
     const th = h("th", {
-      style: column.width ? `width:${column.width}px` : null,
+      style: column.width ? { width: `${column.width}px` } : null,
       text: column.title,
     });
     if (column.sortKey) {
@@ -2217,7 +2223,7 @@ function barPanel(title, items, labelKey, unit) {
       body.append(h("div", { class: "bar-row" }, [
         h("div", { class: "bar-label", text: item[labelKey] }),
         h("div", { class: "bar-track" }, [
-          h("div", { class: "bar-fill", style: `width:${width}%` }),
+          h("div", { class: "bar-fill", style: { width: `${width}%` } }),
         ]),
         h("div", { class: "bar-value", text: `${count} ${unit}` }),
       ]));

@@ -187,6 +187,41 @@ class MySqlIntegrationTests(unittest.TestCase):
         ):
             self.assertIn(name, tables)
 
+    def test_enrollments_composite_index_for_capacity_queries(self):
+        connection = self.manager.connect_database()
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SHOW INDEX FROM enrollments WHERE Key_name = %s",
+                    ("idx_enrollments_course_semester_status",),
+                )
+                rows = sorted(cursor.fetchall(), key=lambda row: int(row["Seq_in_index"]))
+        finally:
+            connection.close()
+
+        self.assertEqual(
+            [row["Column_name"] for row in rows],
+            ["course_id", "semester", "status"],
+        )
+
+    def test_connection_pool_reuses_connections(self):
+        stats_before = self.manager.pool_stats()
+        self.assertIsNotNone(stats_before, "默认应启用连接池")
+
+        for _ in range(5):
+            connection = self.manager.connect_database()
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT 1 AS value")
+                    self.assertEqual(int(cursor.fetchone()["value"]), 1)
+            finally:
+                connection.close()
+
+        stats_after = self.manager.pool_stats()
+        reused_delta = stats_after["reused"] - stats_before["reused"]
+        self.assertGreaterEqual(reused_delta, 4)
+        self.assertLessEqual(stats_after["idle"], stats_after["max_idle"])
+
     def test_announcement_crud(self):
         dao = AnnouncementDAO(self.manager)
         item = Announcement(

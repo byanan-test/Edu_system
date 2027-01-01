@@ -1,0 +1,24 @@
+.git
+.venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+reports/
+backups/
+exports/
+*.log
+*.tmp
+*.bak
+
+# 密钥与本机环境配置不得进入镜像
+db_secret.json
+.env
+.env.*
+!.env.docker.example
+
+.idea/
+.vscode/
+.screenshots/

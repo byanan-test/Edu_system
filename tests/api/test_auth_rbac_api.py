@@ -41,7 +41,21 @@ def test_public_config_and_security_headers(client):
     assert "database" in body
     assert response.headers["X-Content-Type-Options"] == "nosniff"
     assert response.headers["X-Frame-Options"] == "DENY"
-    assert "default-src 'self'" in response.headers["Content-Security-Policy"]
+    csp = response.headers["Content-Security-Policy"]
+    assert "default-src 'self'" in csp
+    assert "script-src 'self'" in csp
+    assert "unsafe-inline" not in csp
+
+
+def test_health_is_public_and_reports_database_status(client):
+    response = client.get(f"{client.base_url}/api/health", timeout=5)
+
+    # 无测试数据库注入时允许返回 503，但不能要求登录或暴露异常堆栈。
+    assert response.status_code in (200, 503)
+    body = response.json()
+    assert body["status"] in ("ok", "unhealthy")
+    if response.status_code == 503:
+        assert body["database"] in ("not_initialized", "unavailable")
 
 
 @pytest.mark.parametrize("path", PROTECTED_GET_PATHS)

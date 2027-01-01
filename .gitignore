@@ -10,9 +10,11 @@ reports/
 
 # 环境变量和本地密码配置
 .env
+.env.*
 *.env
 .mysql_test_password
 db_secret.json
+!.env.docker.example
 
 # 数据库备份、导出文件和运行日志
 backups/

@@ -866,6 +866,10 @@ class WebSecurityTests(unittest.TestCase):
         self.assertIn("default-src 'self'", csp)
         self.assertIn("frame-ancestors 'none'", csp)
         self.assertIn("connect-src 'self'", csp)
+        # 内联脚本与内联样式已移除，CSP 不再放行 unsafe-inline
+        self.assertIn("script-src 'self'", csp)
+        self.assertIn("style-src 'self'", csp)
+        self.assertNotIn("unsafe-inline", csp)
 
     def test_web_app_reexports_helpers(self):
         for name in (

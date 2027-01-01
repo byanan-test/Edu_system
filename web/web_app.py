@@ -8,7 +8,9 @@ API 接口的路径、方法与角色策略集中声明在 web/routing.py 的 RO
 """
 
 import os
+import signal
 import sys
+import threading
 import webbrowser
 from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -31,7 +33,7 @@ from web.app_db import open_database
 from web.constants import RESOURCE_DAO, RESOURCE_LABELS, TEACHER_WRITABLE_RESOURCES
 from web.dispatch import dispatch_api
 from web.handlers.announcements import AnnouncementsMixin
-from web.handlers.auth import LOGIN_LIMITER, AuthMixin
+from web.handlers.auth import LOGIN_LIMITER, AuthMixin, default_admin_password_in_use
 from web.handlers.base import WEB_DIR, BaseHandler
 from web.handlers.resources import ResourcesMixin
 from web.handlers.student import StudentPortalMixin
@@ -117,6 +119,7 @@ __all__ = [
 STATIC_ROUTES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/boot.js": ("boot.js", "application/javascript; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/favicon.ico": ("favicon.ico", "image/x-icon"),
@@ -177,16 +180,66 @@ class WebServer(ThreadingHTTPServer):
     daemon_threads = True
 
 
-def find_available_port(start_port=8000, max_try=10):
-    """从 8000 开始寻找可用端口。"""
+def find_available_port(start_port=8000, max_try=10, host="127.0.0.1"):
+    """从 start_port 开始寻找可用端口。"""
     for offset in range(max_try):
         port = start_port + offset
         try:
-            server = WebServer(("127.0.0.1", port), WebRequestHandler)
+            server = WebServer((host, port), WebRequestHandler)
             return server, port
         except OSError:
             continue
-    raise RuntimeError("8000 到 8009 端口均被占用，请关闭占用程序后重试。")
+    last_port = start_port + max_try - 1
+    raise RuntimeError(
+        f"{start_port} 到 {last_port} 端口均被占用，请关闭占用程序或通过环境变量 PORT 指定其它端口后重试。"
+    )
+
+
+def resolve_port(default=8000):
+    """读取 PORT 环境变量；缺省或取值非法时回退到默认端口。"""
+    raw = os.getenv("PORT")
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        port = int(str(raw).strip())
+    except ValueError:
+        print(f"PORT 配置不是有效整数（{raw}），已改用默认端口 {default}。")
+        return default
+    if not 1 <= port <= 65535:
+        print(f"PORT 配置超出范围（{raw}），已改用默认端口 {default}。")
+        return default
+    return port
+
+
+def graceful_shutdown(httpd):
+    """从独立线程触发服务器停止。
+
+    socketserver.shutdown() 必须与 serve_forever() 不在同一线程执行，否则互相等待；
+    信号处理函数运行在主线程，因此这里另起线程并返回它。
+    """
+    thread = threading.Thread(target=httpd.shutdown, name="graceful-shutdown", daemon=True)
+    thread.start()
+    return thread
+
+
+def install_shutdown_handlers(httpd):
+    """把 SIGTERM / SIGINT 转为优雅停机（docker stop 发送 SIGTERM），返回已安装的信号名。"""
+
+    def _handle_signal(signum, frame):
+        graceful_shutdown(httpd)
+
+    installed = []
+    for name in ("SIGTERM", "SIGINT"):
+        signum = getattr(signal, name, None)
+        if signum is None:
+            continue
+        try:
+            signal.signal(signum, _handle_signal)
+        except (ValueError, OSError):
+            # 非主线程或平台不支持时保持默认行为
+            continue
+        installed.append(name)
+    return installed
 
 
 def _prepare_database():
@@ -212,30 +265,36 @@ def _prepare_database():
 
 
 def main():
-    host = "127.0.0.1"
+    # 本机默认只监听回环地址；容器或服务器部署时通过 HOST=0.0.0.0 对外提供服务。
+    host = os.getenv("HOST", "127.0.0.1")
     # 数据库连接在服务启动时由服务端统一建立；此后登录只校验应用账号
     database = _prepare_database()
     WebRequestHandler.database = database
-    preferred_port = int(os.getenv("PORT", "8000"))
-    httpd, port = find_available_port(preferred_port)
+    preferred_port = resolve_port()
+    httpd, port = find_available_port(preferred_port, host=host)
     url = f"http://{host}:{port}"
 
     print("=" * 56)
     print("教务管理系统 Web Demo 已启动")
     print(f"数据库已就绪：{DB_CONFIG['user']}@{DB_CONFIG['host']}:{DB_CONFIG['port']} / {DB_NAME}")
     print(f"访问地址：{url}")
+    if default_admin_password_in_use(database):
+        print("安全提示：管理员 admin 仍在使用默认密码 admin123，请登录后尽快修改密码。")
     print("按 Ctrl+C 可停止服务。")
     print("=" * 56)
 
     if os.getenv("OPEN_BROWSER", "1") != "0":
         webbrowser.open(url)
 
+    install_shutdown_handlers(httpd)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
-        print("\n服务已停止。")
+        pass
     finally:
         httpd.server_close()
+        database.close_pool()
+        print("\n服务已停止。")
 
 
 if __name__ == "__main__":

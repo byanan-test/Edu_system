@@ -5,22 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#1e3a8a">
   <title>教务管理系统</title>
-  <script>
-    // 提前应用已保存的主题，避免页面闪烁。
-    (function () {
-      try {
-        if (localStorage.getItem("cms_theme") === "dark") {
-          document.documentElement.dataset.theme = "dark";
-        }
-      } catch (_error) {
-        // 忽略本地存储不可用的情况。
-      }
-    })();
-    // 直接双击 HTML 时没有后端地址，自动跳转到本机 Web 服务。
-    if (window.location.protocol === "file:") {
-      window.location.replace("http://127.0.0.1:8000/");
-    }
-  </script>
+  <script src="/boot.js?v=__ASSET_VERSION__"></script>
   <link rel="icon" type="image/x-icon" href="/favicon.ico?v=__ASSET_VERSION__">
   <link rel="stylesheet" href="/styles.css?v=__ASSET_VERSION__">
 </head>

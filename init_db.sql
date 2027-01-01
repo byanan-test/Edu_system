@@ -140,6 +140,7 @@ CREATE TABLE IF NOT EXISTS enrollments (
         (student_id, course_id, semester),
     KEY idx_enrollments_course_id (course_id),
     KEY idx_enrollments_semester (semester),
+    KEY idx_enrollments_course_semester_status (course_id, semester, status),
     CONSTRAINT fk_enrollments_student
         FOREIGN KEY (student_id) REFERENCES students (id)
         ON DELETE CASCADE

@@ -1,7 +1,7 @@
 """静态资源版本号与缓存策略。
 
-index.html 中的样式、脚本与图标引用写成 ``?v=__ASSET_VERSION__``，服务端返回 HTML 时
-按当前 styles.css、app.js 与 favicon.ico 的内容哈希注入真实版本号：文件内容变化 →
+index.html 中的启动脚本、样式、主脚本与图标引用写成 ``?v=__ASSET_VERSION__``，服务端返回 HTML 时
+按当前 boot.js、styles.css、app.js 与 favicon.ico 的内容哈希注入真实版本号：文件内容变化 →
 资源 URL 变化，浏览器会自然绕过旧缓存。带正确版本号的资源允许长期强缓存，其余静态响应一律 no-store。
 """
 
@@ -9,7 +9,7 @@ import hashlib
 import os
 
 ASSET_VERSION_PLACEHOLDER = "?v=__ASSET_VERSION__"
-VERSIONED_ASSETS = ("styles.css", "app.js", "favicon.ico")
+VERSIONED_ASSETS = ("boot.js", "styles.css", "app.js", "favicon.ico")
 CACHE_IMMUTABLE = "public, max-age=31536000, immutable"
 CACHE_NO_STORE = "no-store"
 

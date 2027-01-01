@@ -1,14 +1,30 @@
 """数据库连接、初始化和旧版表结构迁移模块。"""
 
+import os
 from pathlib import Path
+import re
+import threading
 
 import pymysql
 from pymysql.constants import CLIENT
 from pymysql.cursors import DictCursor
 
 from db_config import DB_CONFIG, DB_NAME
+from db_pool import DEFAULT_POOL_SIZE, ConnectionPool
 from models.enrollment_window import default_semester
 from password_utils import hash_password
+
+
+def resolve_pool_size():
+    """空闲连接池大小：环境变量 MYSQL_POOL_SIZE（0 表示关闭连接复用）。"""
+    raw = os.getenv("MYSQL_POOL_SIZE")
+    if raw is None or not str(raw).strip():
+        return DEFAULT_POOL_SIZE
+    try:
+        value = int(str(raw).strip())
+    except ValueError:
+        return DEFAULT_POOL_SIZE
+    return max(0, min(value, 32))
 
 
 SCHEMA_FILE = Path(__file__).resolve().parent / "init_db.sql"
@@ -44,9 +60,14 @@ def build_default_course_teacher_pairs(teacher_ids, course_ids):
 class DatabaseManager:
     """负责连接 MySQL、创建数据库和数据表。"""
 
-    def __init__(self, db_config=None, db_name=DB_NAME):
+    def __init__(self, db_config=None, db_name=DB_NAME, pool_size=None):
         self.server_config = dict(db_config or DB_CONFIG)
+        if not re.fullmatch(r"[A-Za-z0-9_]+", str(db_name)):
+            raise ValueError("数据库名只能包含字母、数字和下划线。")
         self.db_name = db_name
+        self.pool_size = resolve_pool_size() if pool_size is None else max(0, int(pool_size))
+        self._pool = None
+        self._pool_lock = threading.Lock()
 
     def connect_server(self):
         """连接 MySQL 服务，但不指定具体数据库，用于执行建库脚本。"""
@@ -56,32 +77,54 @@ class DatabaseManager:
         )
 
     def connect_database(self):
-        """连接到教务管理系统数据库，查询结果使用字典形式。"""
+        """返回当前教务库的连接（默认来自空闲连接池）；close() 时归还复用。"""
+        pool = self._get_pool()
+        if pool is None:
+            return self._new_database_connection()
+        return pool.acquire()
+
+    def _new_database_connection(self):
+        """新建一条真实连接，查询结果使用字典形式。"""
         config = dict(self.server_config)
         config["database"] = self.db_name
         config["cursorclass"] = DictCursor
         return pymysql.connect(**config)
 
+    def _get_pool(self):
+        """惰性创建连接池；pool_size 为 0 时返回 None（每次新建连接）。"""
+        if self.pool_size <= 0:
+            return None
+        with self._pool_lock:
+            if self._pool is None:
+                self._pool = ConnectionPool(self._new_database_connection, max_idle=self.pool_size)
+            return self._pool
+
+    def close_pool(self):
+        """关闭空闲连接池（服务停止时调用）。"""
+        with self._pool_lock:
+            pool, self._pool = self._pool, None
+        if pool is not None:
+            pool.close()
+
+    def pool_stats(self):
+        """返回当前连接池状态；未启用连接池时返回 None。"""
+        pool = self._pool
+        return pool.stats() if pool is not None else None
+
+    def connect_migration_database(self):
+        """仅供启动建表/迁移使用：允许执行包含多条 DDL 的初始化脚本。"""
+        config = dict(self.server_config)
+        config["database"] = self.db_name
+        config["cursorclass"] = DictCursor
+        config["client_flag"] = CLIENT.MULTI_STATEMENTS
+        return pymysql.connect(**config)
+
     def init_database(self):
         """执行建库脚本，并对早期版本的表结构做兼容升级。"""
-        schema_sql = SCHEMA_FILE.read_text(encoding="utf-8")
+        schema_sql = self._schema_for_current_database()
+        self._ensure_database_exists()
 
-        connection = self.connect_server()
-        try:
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT GET_LOCK('student_cms_schema_init', 30)")
-                lock_result = cursor.fetchone()
-                lock_value = next(iter(lock_result.values())) if isinstance(lock_result, dict) else lock_result[0]
-                if lock_value != 1:
-                    raise RuntimeError("数据库初始化锁等待超时，请稍后重试。")
-                cursor.execute(schema_sql)
-                while cursor.nextset():
-                    pass
-            connection.commit()
-        finally:
-            connection.close()
-
-        connection = self.connect_database()
+        connection = self.connect_migration_database()
         try:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT GET_LOCK('student_cms_schema_init', 30)")
@@ -89,6 +132,10 @@ class DatabaseManager:
                 lock_value = next(iter(lock_result.values())) if isinstance(lock_result, dict) else lock_result[0]
                 if lock_value != 1:
                     raise RuntimeError("数据库迁移锁等待超时，请稍后重试。")
+
+                cursor.execute(schema_sql)
+                while cursor.nextset():
+                    pass
 
                 self._seed_majors(cursor)
                 self._seed_default_user(cursor)
@@ -104,6 +151,46 @@ class DatabaseManager:
             connection.commit()
         finally:
             connection.close()
+
+    def _ensure_database_exists(self):
+        """数据库不存在时创建；数据库已由容器或云数据库创建时不要求全局建库权限。"""
+        connection = self.connect_server()
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT 1
+                    FROM information_schema.SCHEMATA
+                    WHERE SCHEMA_NAME = %s
+                    """,
+                    (self.db_name,),
+                )
+                if cursor.fetchone() is None:
+                    cursor.execute(
+                        f"""
+                        CREATE DATABASE `{self.db_name}`
+                        DEFAULT CHARACTER SET utf8mb4
+                        COLLATE utf8mb4_unicode_ci
+                        """
+                    )
+            connection.commit()
+        finally:
+            connection.close()
+
+    def _schema_for_current_database(self):
+        """读取建表脚本，并移除库级语句，使脚本可在指定目标库内执行。"""
+        schema_sql = SCHEMA_FILE.read_text(encoding="utf-8")
+        schema_sql = re.sub(
+            r"(?is)\bCREATE\s+DATABASE\b.*?;",
+            "",
+            schema_sql,
+        )
+        schema_sql = re.sub(
+            r"(?im)^\s*USE\s+(?:`[^`]+`|[A-Za-z0-9_]+)\s*;",
+            "",
+            schema_sql,
+        )
+        return schema_sql
 
     def list_tables(self):
         """返回当前数据库中的全部表名，用于初始化后的检查。"""
@@ -201,13 +288,14 @@ class DatabaseManager:
         )
 
     def _seed_default_user(self, cursor):
-        """没有默认管理员时创建 admin / admin123 初始账号。"""
+        """没有管理员时创建初始账号；生产环境应通过 ADMIN_PASSWORD 注入密码。"""
+        initial_password = os.getenv("ADMIN_PASSWORD") or "admin123"
         cursor.execute(
             """
             INSERT IGNORE INTO users (username, password_hash, display_name, role)
             VALUES (%s, %s, %s, %s)
             """,
-            ("admin", hash_password("admin123"), "系统管理员", "admin"),
+            ("admin", hash_password(initial_password), "系统管理员", "admin"),
         )
 
     def _seed_announcements(self, cursor):
@@ -562,7 +650,7 @@ class DatabaseManager:
         )
 
     def _migrate_enrollments(self, cursor):
-        """为旧版选课成绩表补充成绩锁定标记。"""
+        """为旧版选课成绩表补充成绩锁定标记与选课容量查询用的复合索引。"""
         self._add_column_if_missing(
             cursor,
             "enrollments",
@@ -574,6 +662,13 @@ class DatabaseManager:
             "enrollments",
             "chk_enrollments_score_locked",
             "CONSTRAINT chk_enrollments_score_locked CHECK (score_locked IN (0, 1))",
+        )
+        # 容量校验、选课统计与教师任教课程查询都按（课程、学期、状态）过滤
+        self._add_index_if_missing(
+            cursor,
+            "enrollments",
+            "idx_enrollments_course_semester_status",
+            "KEY idx_enrollments_course_semester_status (course_id, semester, status)",
         )
 
     def _seed_course_teachers(self, cursor):

@@ -11,11 +11,13 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+    # 页面脚本全部来自同源外部文件（启动脚本 boot.js + 主脚本 app.js），
+    # 样式只来自 styles.css；动态样式通过 CSSOM 逐项设置，因此不需要 unsafe-inline。
     "Content-Security-Policy": (
         "default-src 'self'; "
         "img-src 'self' data:; "
-        "style-src 'self' 'unsafe-inline'; "
-        "script-src 'self' 'unsafe-inline'; "
+        "style-src 'self'; "
+        "script-src 'self'; "
         "connect-src 'self'; "
         "frame-ancestors 'none'; "
         "base-uri 'self'; "
@@ -27,6 +29,11 @@ SECURITY_HEADERS = {
 def login_rate_key(ip, username):
     """生成登录限流键：按来源 IP 与登录账号组合计数。"""
     return f"{(ip or '').strip()}|{(username or '').strip().lower()}"
+
+
+def login_ip_rate_key(ip):
+    """生成按来源 IP 的全局限流键，防止同一来源换账号批量尝试。"""
+    return f"{(ip or '').strip()}|*"
 
 
 class LoginRateLimiter:

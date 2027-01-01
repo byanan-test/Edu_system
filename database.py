@@ -7,6 +7,7 @@ from pymysql.constants import CLIENT
 from pymysql.cursors import DictCursor
 
 from db_config import DB_CONFIG, DB_NAME
+from models.enrollment_window import default_semester
 from password_utils import hash_password
 
 
@@ -29,6 +30,15 @@ COURSE_MAJOR_PREFIXES = {
     "COMM": "COMM",
     "EE": "EE",
 }
+
+
+def build_default_course_teacher_pairs(teacher_ids, course_ids):
+    """为默认学期生成演示用任课关系：课程按顺序轮流分配给教师。"""
+    teachers = [int(item) for item in teacher_ids or []]
+    courses = [int(item) for item in course_ids or []]
+    if not teachers or not courses:
+        return []
+    return [(course_id, teachers[index % len(teachers)]) for index, course_id in enumerate(courses)]
 
 
 class DatabaseManager:
@@ -88,6 +98,8 @@ class DatabaseManager:
                 self._migrate_students(cursor)
                 self._migrate_courses(cursor)
                 self._migrate_announcements(cursor)
+                self._migrate_enrollments(cursor)
+                self._seed_course_teachers(cursor)
                 self._ensure_enrollment_major_triggers(cursor)
             connection.commit()
         finally:
@@ -547,6 +559,49 @@ class DatabaseManager:
                 ON DELETE SET NULL
                 ON UPDATE CASCADE
             """,
+        )
+
+    def _migrate_enrollments(self, cursor):
+        """为旧版选课成绩表补充成绩锁定标记。"""
+        self._add_column_if_missing(
+            cursor,
+            "enrollments",
+            "score_locked",
+            "score_locked TINYINT NOT NULL DEFAULT 0 COMMENT '成绩锁定：1已锁定 0未锁定' AFTER status",
+        )
+        self._add_constraint_if_missing(
+            cursor,
+            "enrollments",
+            "chk_enrollments_score_locked",
+            "CONSTRAINT chk_enrollments_score_locked CHECK (score_locked IN (0, 1))",
+        )
+
+    def _seed_course_teachers(self, cursor):
+        """任课关系为空时按默认学期初始化演示任课数据。
+
+        仅在数据库中已有教师和课程时生效，已有任课关系时不覆盖。
+        """
+        cursor.execute("SELECT COUNT(*) AS total FROM course_teachers")
+        row = cursor.fetchone()
+        total = int(row["total"]) if isinstance(row, dict) else int(row[0])
+        if total > 0:
+            return
+
+        cursor.execute("SELECT id FROM teachers ORDER BY id ASC")
+        teacher_ids = [int(item["id"]) if isinstance(item, dict) else int(item[0]) for item in cursor.fetchall()]
+        cursor.execute("SELECT id FROM courses ORDER BY id ASC")
+        course_ids = [int(item["id"]) if isinstance(item, dict) else int(item[0]) for item in cursor.fetchall()]
+        pairs = build_default_course_teacher_pairs(teacher_ids, course_ids)
+        if not pairs:
+            return
+
+        semester = default_semester()
+        cursor.executemany(
+            """
+            INSERT IGNORE INTO course_teachers (course_id, teacher_id, semester)
+            VALUES (%s, %s, %s)
+            """,
+            [(course_id, teacher_id, semester) for course_id, teacher_id in pairs],
         )
 
     def _ensure_enrollment_major_triggers(self, cursor):

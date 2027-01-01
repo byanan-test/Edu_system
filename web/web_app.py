@@ -36,6 +36,7 @@ from web.handlers.base import WEB_DIR, BaseHandler
 from web.handlers.resources import ResourcesMixin
 from web.handlers.student import StudentPortalMixin
 from web.handlers.system import SystemMixin
+from web.handlers.teaching import TeachingMixin
 from web.handlers.transfer import TransferMixin
 from web.handlers.users import UsersMixin
 from web.permissions import get_teacher_class_ids
@@ -126,6 +127,7 @@ class WebRequestHandler(
     AuthMixin,
     SystemMixin,
     StudentPortalMixin,
+    TeachingMixin,
     UsersMixin,
     AnnouncementsMixin,
     TransferMixin,

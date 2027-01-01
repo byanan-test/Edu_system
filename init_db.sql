@@ -132,6 +132,7 @@ CREATE TABLE IF NOT EXISTS enrollments (
     exam_score DECIMAL(5, 2) DEFAULT NULL COMMENT '考试成绩',
     final_score DECIMAL(5, 2) DEFAULT NULL COMMENT '总评成绩',
     status VARCHAR(20) NOT NULL DEFAULT '已选课' COMMENT '选课状态',
+    score_locked TINYINT NOT NULL DEFAULT 0 COMMENT '成绩锁定：1已锁定 0未锁定',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
@@ -154,7 +155,9 @@ CREATE TABLE IF NOT EXISTS enrollments (
     CONSTRAINT chk_enrollments_final_score
         CHECK (final_score IS NULL OR final_score BETWEEN 0 AND 100),
     CONSTRAINT chk_enrollments_status
-        CHECK (status IN ('已选课', '已退课', '已完成', '不及格'))
+        CHECK (status IN ('已选课', '已退课', '已完成', '不及格')),
+    CONSTRAINT chk_enrollments_score_locked
+        CHECK (score_locked IN (0, 1))
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci
@@ -298,3 +301,27 @@ CREATE TABLE IF NOT EXISTS system_settings (
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_unicode_ci
   COMMENT = '系统设置表';
+
+-- 11. 教师任课关系表
+-- 任课关系决定教师可任教的课程与学期；与教师-班级授权取交集决定可管理的学生范围。
+CREATE TABLE IF NOT EXISTS course_teachers (
+    id INT PRIMARY KEY AUTO_INCREMENT COMMENT '任课关系编号',
+    course_id INT NOT NULL COMMENT '课程编号',
+    teacher_id INT NOT NULL COMMENT '教师编号',
+    semester VARCHAR(20) NOT NULL COMMENT '学期，例如 2026-2027-1',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    UNIQUE KEY uk_course_teachers_course_teacher_semester (course_id, teacher_id, semester),
+    KEY idx_course_teachers_teacher_semester (teacher_id, semester),
+    KEY idx_course_teachers_course_semester (course_id, semester),
+    CONSTRAINT fk_course_teachers_course
+        FOREIGN KEY (course_id) REFERENCES courses (id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE,
+    CONSTRAINT fk_course_teachers_teacher
+        FOREIGN KEY (teacher_id) REFERENCES teachers (id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_unicode_ci
+  COMMENT = '教师任课关系表';

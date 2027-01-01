@@ -26,6 +26,7 @@ RESOURCE_LABELS = {
     "teachers": "教师",
     "courses": "课程",
     "enrollments": "选课成绩",
+    "course_teachers": "任课关系",
     "announcements": "教学公告",
     "users": "用户账号",
     "settings": "选课设置",

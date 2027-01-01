@@ -139,6 +139,56 @@ class RouteMatchingTests(unittest.TestCase):
         self.assertEqual(route.handler, "api_stats")
         self.assertIn("教师账号", route.forbidden)
 
+    def test_teaching_and_course_teacher_routes(self):
+        self.assertRoute("GET", "/api/my/teaching-courses", "teacher", "api_my_teaching_courses")
+        self.assertRoute(
+            "GET",
+            "/api/my/teaching-enrollments",
+            "teacher",
+            "api_my_teaching_enrollments",
+        )
+        self.assertRoute(
+            "PUT",
+            "/api/my/teaching-enrollments/5/score",
+            "teacher",
+            "api_my_teaching_score_save",
+            enrollment_id="5",
+        )
+        self.assertRoute("GET", "/api/course-teachers", "admin", "api_course_teachers")
+        self.assertRoute("POST", "/api/course-teachers", "admin", "api_course_teachers")
+        self.assertRoute("DELETE", "/api/course-teachers/3", "admin", "api_course_teachers")
+        self.assertRoute(
+            "POST",
+            "/api/enrollments/5/lock",
+            "admin",
+            "api_enrollment_lock",
+            enrollment_id="5",
+        )
+        self.assertRoute(
+            "POST",
+            "/api/enrollments/5/unlock",
+            "admin",
+            "api_enrollment_unlock",
+            enrollment_id="5",
+        )
+
+        # 非教师访问教师端接口命中后按角色拒绝
+        route, _ = match_route("GET", "/api/my/teaching-courses", "admin")
+        self.assertEqual(route.handler, "api_my_teaching_courses")
+        self.assertEqual(route.roles, ("teacher",))
+        self.assertIn("教师账号", route.forbidden)
+        route, _ = match_route("GET", "/api/my/teaching-courses", "student")
+        self.assertEqual(route.handler, "api_my_teaching_courses")
+
+        # 教师访问管理员任课维护与成绩锁定接口时返回角色拒绝信息
+        route, _ = match_route("GET", "/api/course-teachers", "teacher")
+        self.assertEqual(route.handler, "api_course_teachers")
+        self.assertEqual(route.roles, ("admin",))
+        self.assertIn("任课教师", route.forbidden)
+        route, _ = match_route("POST", "/api/enrollments/5/lock", "teacher")
+        self.assertEqual(route.handler, "api_enrollment_lock")
+        self.assertIn("锁定或解锁成绩", route.forbidden)
+
     def test_fallback_resource_crud_routes(self):
         self.assertRoute("GET", "/api/students", "admin", "api_resource_crud")
         self.assertRoute("POST", "/api/students", "teacher", "api_resource_crud")

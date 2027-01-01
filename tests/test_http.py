@@ -376,6 +376,103 @@ class WebHttpTests(unittest.TestCase):
         self.assertEqual(status, 403)
         self.assertIn("管理教师档案", json.loads(body)["error"])
 
+    def test_teaching_and_lock_route_guards(self):
+        admin = {"id": 1, "username": "admin", "role": "admin"}
+        teacher = {"id": 2, "username": "teacher", "role": "teacher", "teacher_id": None}
+        student = {"id": 5, "username": "s001", "role": "student", "student_id": None}
+        admin_headers = self.use_session(admin)
+        teacher_headers = self.use_session(teacher)
+        student_headers = self.use_session(student)
+
+        # 未登录访问新接口返回 401
+        for path, method, payload in (
+            ("/api/my/teaching-courses", "GET", None),
+            ("/api/my/teaching-enrollments", "GET", None),
+            ("/api/my/teaching-enrollments/5/score", "PUT", {"usual_score": "80"}),
+            ("/api/course-teachers", "GET", None),
+            ("/api/course-teachers", "POST", {}),
+            ("/api/enrollments/5/lock", "POST", {}),
+            ("/api/enrollments/5/unlock", "POST", {}),
+        ):
+            status, _, body = self.request(path, method=method, payload=payload)
+            self.assertEqual(status, 401, path)
+            self.assertIn("登录", json.loads(body)["error"], path)
+
+        # 教师不能访问管理员任课维护与成绩锁定接口
+        for path, method, payload, keyword in (
+            ("/api/course-teachers", "GET", None, "任课教师"),
+            ("/api/course-teachers", "POST", {}, "任课教师"),
+            ("/api/enrollments/5/lock", "POST", {}, "锁定或解锁成绩"),
+            ("/api/enrollments/5/unlock", "POST", {}, "锁定或解锁成绩"),
+        ):
+            status, _, body = self.request(path, method=method, payload=payload, headers=teacher_headers)
+            self.assertEqual(status, 403, path)
+            self.assertIn(keyword, json.loads(body)["error"], path)
+
+        # 管理员与学生不能访问教师端接口
+        for headers in (admin_headers, student_headers):
+            status, _, body = self.request("/api/my/teaching-courses", headers=headers)
+            self.assertEqual(status, 403)
+            self.assertIn("教师账号", json.loads(body)["error"])
+
+        # 教师账号未绑定教师档案时返回明确 403（不访问数据库）
+        status, _, body = self.request("/api/my/teaching-courses", headers=teacher_headers)
+        self.assertEqual(status, 403)
+        self.assertIn("未绑定教师档案", json.loads(body)["error"])
+
+        # 参数校验在访问数据库前完成
+        bound_teacher = {"id": 3, "username": "teacher02", "role": "teacher", "teacher_id": 7}
+        bound_headers = self.use_session(bound_teacher)
+        status, _, body = self.request(
+            "/api/my/teaching-enrollments/abc/score",
+            method="PUT",
+            payload={},
+            headers=bound_headers,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("选课记录编号必须是整数", json.loads(body)["error"])
+
+        status, _, body = self.request(
+            "/api/my/teaching-enrollments?semester=2026/2027-1",
+            headers=bound_headers,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("学期格式不正确", json.loads(body)["error"])
+
+        status, _, body = self.request(
+            "/api/my/teaching-enrollments?course_id=abc",
+            headers=bound_headers,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("课程必须是整数", json.loads(body)["error"])
+
+        status, _, body = self.request(
+            "/api/course-teachers",
+            method="POST",
+            payload={"course_id": "abc", "teacher_id": "7", "semester": "2026-2027-1"},
+            headers=admin_headers,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("课程必须是整数", json.loads(body)["error"])
+
+        status, _, body = self.request(
+            "/api/course-teachers",
+            method="POST",
+            payload={"course_id": "1", "teacher_id": "7", "semester": "bad"},
+            headers=admin_headers,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("学期格式不正确", json.loads(body)["error"])
+
+        status, _, body = self.request(
+            "/api/enrollments/abc/lock",
+            method="POST",
+            payload={},
+            headers=admin_headers,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("选课记录编号必须是整数", json.loads(body)["error"])
+
     def test_admin_route_validation_before_database_access(self):
         admin = {"id": 1, "username": "admin", "role": "admin"}
         headers = self.use_session(admin)

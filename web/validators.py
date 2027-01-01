@@ -6,9 +6,16 @@ from dao.major_dao import MajorDAO
 from dao.student_dao import StudentDAO
 from dao.teacher_dao import TeacherDAO
 from dao.user_dao import UserDAO
+from models.enrollment import Enrollment
 from models.user import User
 from password_utils import hash_password
-from web.web_helpers import clean_text, parse_optional_id, require_text, validate_password
+from web.web_helpers import (
+    clean_text,
+    parse_optional_id,
+    parse_optional_score,
+    require_text,
+    validate_password,
+)
 
 
 def build_user(data, existing=None, db=None):
@@ -134,6 +141,20 @@ def validate_enrollment_course(db, student_id, course_id):
     course_major_id = row["course_major_id"]
     if course_major_id is not None and course_major_id != row["student_major_id"]:
         raise ValueError("只能选择该学生所属专业的课程，或专业为空的公共课程。")
+
+
+def apply_teacher_scores(enrollment, data):
+    """把教师提交的平时/考试成绩写入选课记录，并自动计算总评与状态。"""
+    if enrollment.status == "已退课":
+        raise ValueError("已退课学生不能录入成绩。")
+    usual_score = parse_optional_score(data.get("usual_score"), "平时成绩")
+    exam_score = parse_optional_score(data.get("exam_score"), "考试成绩")
+    final_score = Enrollment.calculate_final(usual_score, exam_score)
+    enrollment.usual_score = usual_score
+    enrollment.exam_score = exam_score
+    enrollment.final_score = final_score
+    enrollment.status = Enrollment.resolve_status(enrollment.status, final_score)
+    return enrollment
 
 
 def validate_course_capacity(db, course_id, semester, exclude_id=None, pending=0):

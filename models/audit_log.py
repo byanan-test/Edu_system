@@ -16,6 +16,8 @@ class AuditLog:
         "password": "修改密码",
         "reset_password": "重置密码",
         "assign_classes": "班级授权",
+        "lock": "锁定成绩",
+        "unlock": "解锁成绩",
         "seed": "生成模拟数据",
     }
     STATUS_LABELS = {
@@ -34,6 +36,7 @@ class AuditLog:
         "teachers": "教师",
         "courses": "课程",
         "enrollments": "选课成绩",
+        "course_teachers": "任课关系",
         "announcements": "教学公告",
         "users": "用户账号",
         "settings": "选课设置",

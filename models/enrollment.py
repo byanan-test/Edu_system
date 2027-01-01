@@ -18,6 +18,7 @@ class Enrollment:
         student_no=None,
         course_name=None,
         course_no=None,
+        score_locked=0,
     ):
         self.eid = eid
         self.student_id = student_id
@@ -27,6 +28,7 @@ class Enrollment:
         self.exam_score = exam_score
         self.final_score = final_score
         self.status = status
+        self.score_locked = 1 if score_locked else 0
 
         # 以下字段来自多表关联查询，只用于界面展示
         self.student_name = student_name

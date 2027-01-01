@@ -21,6 +21,7 @@ from web.permissions import get_teacher_class_ids
 
 ADMIN_ONLY = ("admin",)
 STUDENT_ONLY = ("student",)
+TEACHER_ONLY = ("teacher",)
 
 _PARAM_SEGMENT = re.compile(r"^<([A-Za-z_][A-Za-z0-9_]*)(\?)?>$")
 
@@ -118,6 +119,28 @@ ROUTES: Tuple[Route, ...] = (
     Route("POST", "/api/my/password", "api_change_password"),
     # ---- 教学公告：所有角色可读，写操作仅管理员/教师（由处理函数校验）----
     Route("*", "/api/announcements/**", "api_announcements"),
+    # ---- 教师任课与成绩录入：仅教师角色 ----
+    Route(
+        "GET",
+        "/api/my/teaching-courses",
+        "api_my_teaching_courses",
+        roles=TEACHER_ONLY,
+        forbidden="只有教师账号可以查看本人任教课程。",
+    ),
+    Route(
+        "GET",
+        "/api/my/teaching-enrollments",
+        "api_my_teaching_enrollments",
+        roles=TEACHER_ONLY,
+        forbidden="只有教师账号可以查看任教课程的学生成绩。",
+    ),
+    Route(
+        "PUT",
+        "/api/my/teaching-enrollments/<enrollment_id>/score",
+        "api_my_teaching_score_save",
+        roles=TEACHER_ONLY,
+        forbidden="只有教师账号可以录入任教课程的成绩。",
+    ),
     # ---- 学生专用接口：仅学生角色参与匹配，其他角色继续匹配后续路由 ----
     Route("GET", "/api/my/profile", "api_my_profile", only_for_roles=STUDENT_ONLY),
     Route("GET", "/api/my/enrollments", "api_my_enrollments", only_for_roles=STUDENT_ONLY),
@@ -169,6 +192,27 @@ ROUTES: Tuple[Route, ...] = (
         "api_teacher_classes",
         roles=ADMIN_ONLY,
         forbidden="只有管理员可以分配教师班级。",
+    ),
+    Route(
+        "*",
+        "/api/course-teachers/**",
+        "api_course_teachers",
+        roles=ADMIN_ONLY,
+        forbidden="只有管理员可以维护课程任课教师。",
+    ),
+    Route(
+        "POST",
+        "/api/enrollments/<enrollment_id>/lock",
+        "api_enrollment_lock",
+        roles=ADMIN_ONLY,
+        forbidden="只有管理员可以锁定或解锁成绩。",
+    ),
+    Route(
+        "POST",
+        "/api/enrollments/<enrollment_id>/unlock",
+        "api_enrollment_unlock",
+        roles=ADMIN_ONLY,
+        forbidden="只有管理员可以锁定或解锁成绩。",
     ),
     Route(
         "POST",

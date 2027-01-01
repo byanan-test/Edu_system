@@ -130,6 +130,16 @@ def parse_optional_id(value):
         raise ValueError("关联编号格式不正确。") from exc
 
 
+def parse_semester(value):
+    """校验并返回学期文本，格式如 2026-2027-1。"""
+    semester = clean_text(value)
+    if semester is None:
+        raise ValueError("请输入学期。")
+    if not SEMESTER_PATTERN.fullmatch(semester):
+        raise ValueError("学期格式不正确，应为 2026-2027-1 或 2026-2027-2。")
+    return semester
+
+
 def parse_optional_int(value, field_name, minimum=None, maximum=None):
     """解析可空整数。"""
     text = clean_text(value)
@@ -286,9 +296,7 @@ def build_model(resource, data, resource_id=None):
         exam_score = parse_optional_score(data.get("exam_score"), "考试成绩")
         final_score = Enrollment.calculate_final(usual_score, exam_score)
         status = clean_text(data.get("status")) or "已选课"
-        semester = require_text(data, "semester", "学期")
-        if not SEMESTER_PATTERN.fullmatch(semester):
-            raise ValueError("学期格式不正确，应为 2026-2027-1 或 2026-2027-2。")
+        semester = parse_semester(data.get("semester"))
         return Enrollment(
             eid=resource_id,
             student_id=parse_int(data.get("student_id"), "学生"),

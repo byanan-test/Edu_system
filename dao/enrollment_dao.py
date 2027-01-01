@@ -10,6 +10,7 @@ class EnrollmentDAO(PagedQueryMixin):
     SELECT_SQL = """
         SELECT e.id, e.student_id, e.course_id, e.semester,
                e.usual_score, e.exam_score, e.final_score, e.status,
+               e.score_locked,
                s.name AS student_name, s.student_no AS student_no,
                c.course_name AS course_name, c.course_no AS course_no
         FROM enrollments e
@@ -116,6 +117,21 @@ class EnrollmentDAO(PagedQueryMixin):
         try:
             with connection.cursor() as cursor:
                 row_count = cursor.execute(sql, (eid,))
+            connection.commit()
+            return row_count
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def set_score_locked(self, eid, locked):
+        """设置成绩锁定状态：1 锁定，0 解锁。"""
+        sql = "UPDATE enrollments SET score_locked = %s WHERE id = %s"
+        connection = self.db.connect_database()
+        try:
+            with connection.cursor() as cursor:
+                row_count = cursor.execute(sql, (1 if locked else 0, eid))
             connection.commit()
             return row_count
         except Exception:
@@ -241,4 +257,5 @@ class EnrollmentDAO(PagedQueryMixin):
             student_no=row.get("student_no"),
             course_name=row.get("course_name"),
             course_no=row.get("course_no"),
+            score_locked=row.get("score_locked") or 0,
         )

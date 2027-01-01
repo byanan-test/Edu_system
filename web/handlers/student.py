@@ -217,6 +217,8 @@ class StudentPortalMixin:
             return
         if existing.status != "已选课":
             raise ValueError("只有“已选课”状态的记录可以退课。")
+        if existing.score_locked:
+            raise ValueError("该课程成绩已锁定，不能退课，请联系任课教师或管理员。")
         if existing.usual_score is not None or existing.exam_score is not None or existing.final_score is not None:
             raise ValueError("已录入成绩的课程不能退课，请联系任课教师或管理员。")
         existing.status = "已退课"

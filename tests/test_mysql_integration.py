@@ -145,6 +145,7 @@ class MySqlIntegrationTests(unittest.TestCase):
             with connection.cursor() as cursor:
                 for table in (
                     "enrollments",
+                    "course_teachers",
                     "teacher_class_assignments",
                     "users",
                     "teachers",
@@ -177,6 +178,7 @@ class MySqlIntegrationTests(unittest.TestCase):
             "students",
             "courses",
             "enrollments",
+            "course_teachers",
             "users",
             "teachers",
             "announcements",

@@ -12,6 +12,7 @@ from dao.transcript_dao import TranscriptDAO
 from models.enrollment_window import evaluate_window
 from seed_mock_data import seed_mock_data
 from web.constants import RESOURCE_DAO, RESOURCE_LABELS, TEACHER_WRITABLE_RESOURCES
+from web.permissions import teacher_teaches_course
 from web.validators import (
     validate_course_capacity,
     validate_enrollment_course,
@@ -330,6 +331,14 @@ class ResourcesMixin:
             model = build_model(resource, data)
 
             if resource == "enrollments":
+                if role == "teacher" and not teacher_teaches_course(
+                    db,
+                    (current_user or {}).get("teacher_id"),
+                    model.course_id,
+                    model.semester,
+                ):
+                    self.send_json(403, {"error": "只能维护本人任教课程和授权班级学生的成绩。"})
+                    return
                 validate_enrollment_course(db, model.student_id, model.course_id)
                 if model.status != "已退课":
                     validate_course_capacity(db, model.course_id, model.semester)
@@ -398,6 +407,17 @@ class ResourcesMixin:
 
             validate_major_reference(db, resource, data)
             model = build_model(resource, data, resource_id)
+            if resource == "enrollments":
+                if role == "teacher":
+                    teacher_id = (current_user or {}).get("teacher_id")
+                    if not (
+                        teacher_teaches_course(db, teacher_id, existing.course_id, existing.semester)
+                        and teacher_teaches_course(db, teacher_id, model.course_id, model.semester)
+                    ):
+                        self.send_json(403, {"error": "只能维护本人任教课程和授权班级学生的成绩。"})
+                        return
+                if existing is not None and existing.score_locked:
+                    raise ValueError("该成绩已锁定，请先解锁后再修改。")
             if resource == "enrollments" and model.status != "已退课":
                 changed = (
                     existing is None
@@ -423,6 +443,12 @@ class ResourcesMixin:
             return
 
         if method == "DELETE" and resource_id is not None:
+            existing_enrollment = None
+            if resource == "enrollments":
+                existing_enrollment = dao.get_by_id(resource_id)
+                if existing_enrollment is None:
+                    self.send_json(404, {"error": "选课记录不存在或已被删除。"})
+                    return
             if role == "teacher":
                 allowed_ids = set(teacher_class_ids or [])
                 if resource == "students":
@@ -434,10 +460,6 @@ class ResourcesMixin:
                         self.send_json(403, {"error": "不能删除未授权班级的学生。"})
                         return
                 elif resource == "enrollments":
-                    existing_enrollment = dao.get_by_id(resource_id)
-                    if existing_enrollment is None:
-                        self.send_json(404, {"error": "选课记录不存在或已被删除。"})
-                        return
                     target_student = StudentDAO(db).get_by_id(existing_enrollment.student_id)
                     if target_student is None or target_student.class_id not in allowed_ids:
                         self.send_json(
@@ -447,6 +469,17 @@ class ResourcesMixin:
                             },
                         )
                         return
+                    teacher_id = (current_user or {}).get("teacher_id")
+                    if not teacher_teaches_course(
+                        db,
+                        teacher_id,
+                        existing_enrollment.course_id,
+                        existing_enrollment.semester,
+                    ):
+                        self.send_json(403, {"error": "只能维护本人任教课程和授权班级学生的成绩。"})
+                        return
+            if existing_enrollment is not None and existing_enrollment.score_locked:
+                raise ValueError("该成绩已锁定，请先解锁后再删除。")
 
             row_count = dao.delete_by_id(resource_id)
             if row_count == 0:

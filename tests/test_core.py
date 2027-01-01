@@ -17,8 +17,11 @@ import web.web_app as web_app
 from models.announcement import Announcement
 from dao.announcement_dao import AnnouncementDAO
 from dao.audit_dao import AuditDAO
+from dao.course_teacher_dao import CourseTeacherDAO
+from dao.enrollment_dao import EnrollmentDAO
 from models.audit_log import AuditLog
 from models.course import Course
+from models.course_teacher import CourseTeacher
 from csv_transfer import (
     build_audit_export_rows,
     build_enrollment_import_payload,
@@ -2053,6 +2056,810 @@ class AppDatabaseRuntimeTests(unittest.TestCase):
         self.addCleanup(app_db.set_database, previous)
         self.assertEqual(app_db.resolve_database(handler), "handler-db")
         self.assertEqual(app_db.resolve_database(object()), "process-db")
+
+
+class RowsFakeDB:
+    """按 SQL 类型返回固定行的轻量数据库替身，兼容含子查询 COUNT(*) 的 DAO。"""
+
+    class _Cursor:
+        def __init__(self, connection):
+            self.connection = connection
+            self.result = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, sql, params=None):
+            self.connection.executed.append((sql, params))
+            if sql.startswith("SELECT COUNT(*) AS total FROM ("):
+                self.result = [{"total": self.connection.total}]
+            else:
+                self.result = list(self.connection.rows)
+            return len(self.result)
+
+        def fetchone(self):
+            return self.result[0] if self.result else None
+
+        def fetchall(self):
+            return list(self.result)
+
+    class _Connection:
+        def __init__(self, total, rows):
+            self.total = total
+            self.rows = rows or []
+            self.executed = []
+
+        def cursor(self):
+            return RowsFakeDB._Cursor(self)
+
+        def commit(self):
+            pass
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    def __init__(self, total=0, rows=None):
+        self.connection = self._Connection(total, rows or [])
+
+    def connect_database(self):
+        return self.connection
+
+
+class CourseTeacherTests(unittest.TestCase):
+    """教师任课关系：默认数据生成、DAO 查询与模型映射。"""
+
+    def test_default_course_teacher_pairs_round_robin(self):
+        from database import build_default_course_teacher_pairs
+
+        self.assertEqual(build_default_course_teacher_pairs([], [1, 2]), [])
+        self.assertEqual(build_default_course_teacher_pairs([7], []), [])
+        self.assertEqual(
+            build_default_course_teacher_pairs([7, 8], [1, 2, 3]),
+            [(1, 7), (2, 8), (3, 7)],
+        )
+
+    def test_course_teacher_dao_maps_rows_and_filters(self):
+        row = {
+            "id": 3,
+            "course_id": 11,
+            "teacher_id": 7,
+            "semester": "2026-2027-1",
+            "course_no": "CS-001",
+            "course_name": "算法设计",
+            "credit": 3.0,
+            "class_hours": 48,
+            "capacity": 60,
+            "course_type": "必修",
+            "teacher_no": "T007",
+            "teacher_name": "张老师",
+            "department": "计算机学院",
+            "title": "讲师",
+            "enrolled_count": 5,
+        }
+        db = RowsFakeDB(total=1, rows=[row])
+        result = CourseTeacherDAO(db).query(
+            filters={"course_id": "11", "teacher_id": "7", "semester": "2026-2027-1"},
+            page_size=10,
+        )
+        item = result["items"][0]
+        self.assertEqual(item.id, 3)
+        self.assertEqual(item.course_name, "算法设计")
+        self.assertEqual(item.teacher_name, "张老师")
+        self.assertEqual(item.enrolled_count, 5)
+        self.assertEqual(web_app.serialize(item)["id"], 3)
+
+        count_sql, count_params = db.connection.executed[0]
+        self.assertIn("ct.course_id = %s", count_sql)
+        self.assertIn("ct.teacher_id = %s", count_sql)
+        self.assertIn("ct.semester = %s", count_sql)
+        self.assertEqual(count_params, ("11", "7", "2026-2027-1"))
+
+    def test_list_by_teacher_and_is_teaching(self):
+        row = {
+            "id": 3,
+            "course_id": 11,
+            "teacher_id": 7,
+            "semester": "2026-2027-1",
+            "course_name": "算法设计",
+            "teacher_name": "张老师",
+        }
+        db = RowsFakeDB(rows=[row])
+        items = CourseTeacherDAO(db).list_by_teacher(7, "2026-2027-1")
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].course_id, 11)
+        sql, params = db.connection.executed[-1]
+        self.assertIn("WHERE ct.teacher_id = %s", sql)
+        self.assertIn("AND ct.semester = %s", sql)
+        self.assertEqual(params, (7, "2026-2027-1"))
+
+        self.assertTrue(CourseTeacherDAO(RowsFakeDB(rows=[{"hit": 1}])).is_teaching(7, 11, "2026-2027-1"))
+        self.assertFalse(CourseTeacherDAO(RowsFakeDB(rows=[])).is_teaching(7, 11, "2026-2027-1"))
+
+    def test_add_and_delete_course_teacher_sql(self):
+        class FakeCursor:
+            lastrowid = 21
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def execute(self, sql, params=None):
+                self.sql, self.params = sql, params
+                return 1
+
+        class FakeConnection:
+            def __init__(self):
+                self.cursor_obj = FakeCursor()
+                self.committed = False
+
+            def cursor(self):
+                return self.cursor_obj
+
+            def commit(self):
+                self.committed = True
+
+            def rollback(self):
+                pass
+
+            def close(self):
+                pass
+
+        class FakeManager:
+            def __init__(self):
+                self.connection = FakeConnection()
+
+            def connect_database(self):
+                return self.connection
+
+        manager = FakeManager()
+        dao = CourseTeacherDAO(manager)
+        assignment = CourseTeacher(course_id=11, teacher_id=7, semester="2026-2027-1")
+        self.assertEqual(dao.add(assignment), 21)
+        self.assertEqual(assignment.id, 21)
+        self.assertIn("INSERT INTO course_teachers", manager.connection.cursor_obj.sql)
+        self.assertEqual(manager.connection.cursor_obj.params, (11, 7, "2026-2027-1"))
+        self.assertTrue(manager.connection.committed)
+
+        self.assertEqual(dao.delete_by_id(21), 1)
+        self.assertIn("DELETE FROM course_teachers WHERE id = %s", manager.connection.cursor_obj.sql)
+
+
+class EnrollmentScoreLockTests(unittest.TestCase):
+    """成绩锁定字段映射、更新与教师成绩计算。"""
+
+    def test_enrollment_dao_maps_score_locked(self):
+        row = {
+            "id": 5,
+            "student_id": 1,
+            "course_id": 2,
+            "semester": "2026-2027-1",
+            "usual_score": 80,
+            "exam_score": 90,
+            "final_score": 87,
+            "status": "已完成",
+            "score_locked": 1,
+            "student_name": "张三",
+            "student_no": "S001",
+            "course_name": "算法设计",
+            "course_no": "CS-001",
+        }
+        item = EnrollmentDAO(FakeDB(total=1, rows=[row])).query(page_size=10)["items"][0]
+        self.assertEqual(item.score_locked, 1)
+        self.assertIn("e.score_locked", EnrollmentDAO.SELECT_SQL)
+
+        legacy_row = dict(row)
+        legacy_row.pop("score_locked")
+        legacy_item = EnrollmentDAO(FakeDB(total=1, rows=[legacy_row])).query(page_size=10)["items"][0]
+        self.assertEqual(legacy_item.score_locked, 0)
+
+    def test_set_score_locked_sql(self):
+        db = FakeDB()
+        EnrollmentDAO(db).set_score_locked(5, True)
+        sql, params = db.connection.executed[-1]
+        self.assertIn("UPDATE enrollments SET score_locked = %s", sql)
+        self.assertEqual(params, (1, 5))
+
+        EnrollmentDAO(db).set_score_locked(5, False)
+        self.assertEqual(db.connection.executed[-1][1], (0, 5))
+
+    def test_apply_teacher_scores_calculates_and_resolves_status(self):
+        from web.validators import apply_teacher_scores
+
+        enrollment = Enrollment(student_id=1, course_id=2, semester="2026-2027-1", status="已选课")
+        apply_teacher_scores(enrollment, {"usual_score": "80", "exam_score": "90"})
+        self.assertEqual(enrollment.usual_score, 80.0)
+        self.assertEqual(enrollment.exam_score, 90.0)
+        self.assertEqual(enrollment.final_score, 87.0)
+        self.assertEqual(enrollment.status, "已完成")
+
+        apply_teacher_scores(enrollment, {"usual_score": "50", "exam_score": "50"})
+        self.assertEqual(enrollment.final_score, 50.0)
+        self.assertEqual(enrollment.status, "不及格")
+
+        apply_teacher_scores(enrollment, {"usual_score": "", "exam_score": ""})
+        self.assertIsNone(enrollment.final_score)
+        self.assertEqual(enrollment.status, "已选课")
+
+        with self.assertRaises(ValueError):
+            apply_teacher_scores(enrollment, {"usual_score": "101", "exam_score": "80"})
+
+        dropped = Enrollment(student_id=1, course_id=2, semester="2026-2027-1", status="已退课")
+        with self.assertRaises(ValueError) as captured:
+            apply_teacher_scores(dropped, {"usual_score": "80", "exam_score": "90"})
+        self.assertIn("已退课", str(captured.exception))
+
+    def test_parse_semester(self):
+        from web.web_helpers import parse_semester
+
+        self.assertEqual(parse_semester(" 2026-2027-1 "), "2026-2027-1")
+        for bad in ("", None, "2026/2027-1", "2026-2027-3"):
+            with self.assertRaises(ValueError):
+                parse_semester(bad)
+
+
+class TeachingHandlerTests(unittest.TestCase):
+    """教师任课与成绩录入接口：权限校验、越权 403、成绩计算与锁定提示。"""
+
+    def _make_handler(self, payload=None):
+        from web.handlers.teaching import TeachingMixin
+
+        class DummyHandler(TeachingMixin):
+            def __init__(self):
+                self.responses = []
+                self.audits = []
+                self.payload = payload or {}
+
+            def send_json(self, status, body):
+                self.responses.append((status, body))
+
+            def read_json(self):
+                return dict(self.payload)
+
+            def audit(self, *args, **kwargs):
+                self.audits.append(args)
+
+        return DummyHandler()
+
+    def _make_ctx(self, role="teacher", teacher_id=7, class_ids=(10,), query=None, parts=(), method="GET"):
+        from types import SimpleNamespace
+
+        user = {"id": 2, "role": role}
+        if teacher_id is not None:
+            user["teacher_id"] = teacher_id
+        return SimpleNamespace(
+            method=method,
+            db=None,
+            user=user,
+            role=role,
+            teacher_class_ids=list(class_ids),
+            query=query or {},
+            parts=parts,
+        )
+
+    def test_teaching_courses_requires_bound_teacher_and_filters_semester(self):
+        from unittest import mock
+
+        from web.handlers import teaching as teaching_module
+
+        handler = self._make_handler()
+        unbound_ctx = self._make_ctx(teacher_id=None)
+        handler.api_my_teaching_courses(unbound_ctx)
+        self.assertEqual(handler.responses[-1][0], 403)
+        self.assertIn("未绑定教师档案", handler.responses[-1][1]["error"])
+
+        calls = []
+
+        class FakeCourseTeacherDAO:
+            def __init__(self, db):
+                pass
+
+            def list_by_teacher(self, teacher_id, semester=None):
+                calls.append((teacher_id, semester))
+                return [
+                    CourseTeacher(
+                        ctid=3,
+                        course_id=11,
+                        teacher_id=teacher_id,
+                        semester="2026-2027-1",
+                        course_name="算法设计",
+                    )
+                ]
+
+        ctx = self._make_ctx(query={"semester": ["2026-2027-1"]})
+        with mock.patch.object(teaching_module, "CourseTeacherDAO", FakeCourseTeacherDAO):
+            handler.api_my_teaching_courses(ctx)
+        self.assertEqual(calls, [(7, "2026-2027-1")])
+        self.assertEqual(handler.responses[-1][0], 200)
+        self.assertEqual(handler.responses[-1][1]["items"][0]["course_name"], "算法设计")
+
+        with self.assertRaises(ValueError):
+            handler.api_my_teaching_courses(self._make_ctx(query={"semester": ["bad"]}))
+
+    def test_teaching_enrollments_requires_class_scope_and_builds_conditions(self):
+        from unittest import mock
+
+        from web.handlers import teaching as teaching_module
+
+        handler = self._make_handler()
+        no_class_ctx = self._make_ctx(class_ids=(), query={})
+        handler.api_my_teaching_enrollments(no_class_ctx)
+        self.assertEqual(handler.responses[-1][0], 200)
+        self.assertEqual(handler.responses[-1][1]["items"], [])
+
+        captured = {}
+
+        class FakeEnrollmentDAO:
+            def __init__(self, db):
+                pass
+
+            def query(self, **kwargs):
+                captured.update(kwargs)
+                return {
+                    "items": [
+                        Enrollment(
+                            eid=5,
+                            student_id=1,
+                            course_id=11,
+                            semester="2026-2027-1",
+                            student_name="张三",
+                        )
+                    ],
+                    "total": 1,
+                    "page": 1,
+                    "page_size": 10,
+                }
+
+        ctx = self._make_ctx(
+            class_ids=(10, 11),
+            query={"course_id": ["11"], "semester": ["2026-2027-1"]},
+        )
+        with mock.patch.object(teaching_module, "EnrollmentDAO", FakeEnrollmentDAO):
+            handler.api_my_teaching_enrollments(ctx)
+        self.assertEqual(handler.responses[-1][0], 200)
+        self.assertEqual(handler.responses[-1][1]["items"][0]["id"], 5)
+        self.assertEqual(captured["filters"], {"course_id": 11, "semester": "2026-2027-1"})
+        conditions = captured["extra_conditions"]
+        self.assertIn(("s.class_id IN (%s, %s)", [10, 11]), conditions)
+        self.assertTrue(any("course_teachers" in condition for condition, _ in conditions))
+        self.assertIn(("e.status <> %s", ["已退课"]), conditions)
+
+    def _patch_score_save_dependencies(self, mock, existing, student_class_id=10, teaching=True, updated=None):
+        from web import permissions as permissions_module
+        from web.handlers import teaching as teaching_module
+
+        class FakeEnrollmentDAO:
+            def __init__(self, db):
+                pass
+
+            def get_by_id(self, eid):
+                return existing
+
+            def update(self, item):
+                if updated is not None:
+                    updated.append(item)
+                return 1
+
+        class FakeStudentDAO:
+            def __init__(self, db):
+                pass
+
+            def get_by_id(self, sid):
+                from types import SimpleNamespace
+
+                return SimpleNamespace(sid=sid, name="张三", class_id=student_class_id)
+
+        class FakeCourseTeacherDAO:
+            def __init__(self, db):
+                pass
+
+            def is_teaching(self, teacher_id, course_id, semester):
+                return teaching
+
+        return [
+            mock.patch.object(teaching_module, "EnrollmentDAO", FakeEnrollmentDAO),
+            mock.patch.object(teaching_module, "StudentDAO", FakeStudentDAO),
+            mock.patch.object(permissions_module, "CourseTeacherDAO", FakeCourseTeacherDAO),
+        ]
+
+    def test_score_save_rejects_unauthorized_class_and_not_teaching(self):
+        from unittest import mock
+
+        existing = Enrollment(
+            eid=5,
+            student_id=1,
+            course_id=11,
+            semester="2026-2027-1",
+            status="已选课",
+            student_name="张三",
+            course_name="算法设计",
+        )
+        handler = self._make_handler({"usual_score": "80", "exam_score": "90"})
+        ctx = self._make_ctx(
+            class_ids=(10,),
+            method="PUT",
+            parts=("api", "my", "teaching-enrollments", "5", "score"),
+        )
+
+        patches = self._patch_score_save_dependencies(mock, existing, student_class_id=99)
+        with patches[0], patches[1], patches[2]:
+            handler.api_my_teaching_score_save(ctx, "5")
+        self.assertEqual(handler.responses[-1][0], 403)
+        self.assertIn("授权班级", handler.responses[-1][1]["error"])
+
+        patches = self._patch_score_save_dependencies(mock, existing, teaching=False)
+        with patches[0], patches[1], patches[2]:
+            handler.api_my_teaching_score_save(ctx, "5")
+        self.assertEqual(handler.responses[-1][0], 403)
+        self.assertIn("任课教师", handler.responses[-1][1]["error"])
+
+    def test_score_save_rejects_locked_score_with_chinese_message(self):
+        from unittest import mock
+
+        existing = Enrollment(
+            eid=5,
+            student_id=1,
+            course_id=11,
+            semester="2026-2027-1",
+            status="已完成",
+            usual_score=80,
+            exam_score=90,
+            final_score=87,
+            student_name="张三",
+            course_name="算法设计",
+            score_locked=1,
+        )
+        updated = []
+        handler = self._make_handler({"usual_score": "60", "exam_score": "60"})
+        ctx = self._make_ctx(
+            class_ids=(10,),
+            method="PUT",
+            parts=("api", "my", "teaching-enrollments", "5", "score"),
+        )
+        patches = self._patch_score_save_dependencies(mock, existing, updated=updated)
+        with patches[0], patches[1], patches[2]:
+            with self.assertRaises(ValueError) as captured:
+                handler.api_my_teaching_score_save(ctx, "5")
+        self.assertIn("已锁定", str(captured.exception))
+        self.assertIn("解锁", str(captured.exception))
+        self.assertEqual(updated, [])
+
+    def test_score_save_updates_scores_and_audits(self):
+        from unittest import mock
+
+        existing = Enrollment(
+            eid=5,
+            student_id=1,
+            course_id=11,
+            semester="2026-2027-1",
+            status="已选课",
+            student_name="张三",
+            course_name="算法设计",
+        )
+        updated = []
+        handler = self._make_handler({"usual_score": "80", "exam_score": "90"})
+        ctx = self._make_ctx(
+            class_ids=(10,),
+            method="PUT",
+            parts=("api", "my", "teaching-enrollments", "5", "score"),
+        )
+        patches = self._patch_score_save_dependencies(mock, existing, updated=updated)
+        with patches[0], patches[1], patches[2]:
+            handler.api_my_teaching_score_save(ctx, "5")
+        self.assertEqual(handler.responses[-1][0], 200)
+        self.assertEqual(existing.final_score, 87.0)
+        self.assertEqual(existing.status, "已完成")
+        self.assertEqual(len(updated), 1)
+        self.assertEqual(handler.responses[-1][1]["enrollment"]["final_score"], 87.0)
+        self.assertEqual(handler.audits[-1][2], "update")
+        self.assertIn("教师录入成绩", handler.audits[-1][5])
+
+        dropped = Enrollment(
+            eid=6,
+            student_id=1,
+            course_id=11,
+            semester="2026-2027-1",
+            status="已退课",
+            student_name="张三",
+            course_name="算法设计",
+        )
+        patches = self._patch_score_save_dependencies(mock, dropped)
+        with patches[0], patches[1], patches[2]:
+            with self.assertRaises(ValueError) as captured:
+                handler.api_my_teaching_score_save(ctx, "6")
+        self.assertIn("已退课", str(captured.exception))
+
+    def test_lock_and_unlock_handlers(self):
+        from unittest import mock
+
+        from web.handlers import teaching as teaching_module
+
+        existing = Enrollment(
+            eid=5,
+            student_id=1,
+            course_id=11,
+            semester="2026-2027-1",
+            status="已完成",
+            student_name="张三",
+            course_name="算法设计",
+        )
+        locked_calls = []
+
+        class FakeEnrollmentDAO:
+            def __init__(self, db):
+                pass
+
+            def get_by_id(self, eid):
+                return existing
+
+            def set_score_locked(self, eid, locked):
+                locked_calls.append((eid, locked))
+                existing.score_locked = 1 if locked else 0
+                return 1
+
+        handler = self._make_handler()
+        admin_ctx = self._make_ctx(role="admin", teacher_id=None, class_ids=(), method="POST")
+        with mock.patch.object(teaching_module, "EnrollmentDAO", FakeEnrollmentDAO):
+            handler.api_enrollment_lock(admin_ctx, "5")
+            self.assertEqual(handler.responses[-1][0], 200)
+            self.assertEqual(handler.responses[-1][1]["score_locked"], 1)
+            self.assertEqual(locked_calls[-1], (5, 1))
+            self.assertEqual(handler.audits[-1][2], "lock")
+            self.assertIn("锁定成绩", handler.audits[-1][5])
+
+            # 已锁定状态下重复锁定应幂等返回，不重复写库和审计
+            handler.api_enrollment_lock(admin_ctx, "5")
+            self.assertEqual(handler.responses[-1][1]["rows"], 0)
+            self.assertEqual(len(locked_calls), 1)
+            self.assertEqual(len(handler.audits), 1)
+
+            handler.api_enrollment_unlock(admin_ctx, "5")
+            self.assertEqual(handler.responses[-1][1]["score_locked"], 0)
+            self.assertEqual(locked_calls[-1], (5, 0))
+            self.assertEqual(handler.audits[-1][2], "unlock")
+
+        existing_missing = None
+
+        class MissingDAO(FakeEnrollmentDAO):
+            def get_by_id(self, eid):
+                return existing_missing
+
+        with mock.patch.object(teaching_module, "EnrollmentDAO", MissingDAO):
+            handler.api_enrollment_lock(admin_ctx, "9")
+        self.assertEqual(handler.responses[-1][0], 404)
+
+    def test_course_teachers_admin_handler(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from web.handlers import teaching as teaching_module
+
+        created = CourseTeacher(
+            ctid=9,
+            course_id=11,
+            teacher_id=7,
+            semester="2026-2027-1",
+            course_name="算法设计",
+            teacher_name="张老师",
+        )
+
+        class FakeCourseTeacherDAO:
+            def __init__(self, db):
+                self.added = []
+                self.deleted = []
+                self.duplicate = False
+
+            def is_teaching(self, teacher_id, course_id, semester):
+                return self.duplicate
+
+            def add(self, assignment):
+                assignment.id = 9
+                self.added.append(assignment)
+                return 9
+
+            def get_by_id(self, assignment_id):
+                return created if assignment_id == 9 else None
+
+            def delete_by_id(self, assignment_id):
+                self.deleted.append(assignment_id)
+                return 1
+
+            def query(self, **kwargs):
+                return {
+                    "items": [created],
+                    "total": 1,
+                    "page": 1,
+                    "page_size": 10,
+                }
+
+        class FakeCourseDAO:
+            def __init__(self, db):
+                pass
+
+            def get_by_id(self, cid):
+                return SimpleNamespace(cid=cid, course_name="算法设计")
+
+        class FakeTeacherDAO:
+            def __init__(self, db):
+                pass
+
+            def get_by_id(self, tid):
+                return SimpleNamespace(tid=tid, name="张老师")
+
+        handler = self._make_handler({"course_id": "11", "teacher_id": "7", "semester": "2026-2027-1"})
+        admin_ctx = self._make_ctx(role="admin", teacher_id=None, class_ids=(), method="POST", parts=("api", "course-teachers"))
+        with (
+            mock.patch.object(teaching_module, "CourseTeacherDAO", FakeCourseTeacherDAO),
+            mock.patch.object(teaching_module, "CourseDAO", FakeCourseDAO),
+            mock.patch.object(teaching_module, "TeacherDAO", FakeTeacherDAO),
+        ):
+            handler.api_course_teachers(admin_ctx)
+            self.assertEqual(handler.responses[-1][0], 201)
+            self.assertEqual(handler.responses[-1][1]["id"], 9)
+            self.assertEqual(handler.audits[-1][2], "create")
+            self.assertEqual(handler.audits[-1][3], "course_teachers")
+
+            duplicate_handler = self._make_handler(
+                {"course_id": "11", "teacher_id": "7", "semester": "2026-2027-1"}
+            )
+            duplicate_dao = FakeCourseTeacherDAO(None)
+            duplicate_dao.duplicate = True
+            with mock.patch.object(teaching_module, "CourseTeacherDAO", lambda db: duplicate_dao):
+                with self.assertRaises(ValueError) as captured:
+                    duplicate_handler.api_course_teachers(admin_ctx)
+            self.assertIn("不能重复添加", str(captured.exception))
+
+            delete_ctx = self._make_ctx(
+                role="admin",
+                teacher_id=None,
+                class_ids=(),
+                method="DELETE",
+                parts=("api", "course-teachers", "9"),
+            )
+            handler.api_course_teachers(delete_ctx)
+            self.assertEqual(handler.responses[-1][0], 200)
+            self.assertEqual(handler.audits[-1][2], "delete")
+
+            list_ctx = self._make_ctx(
+                role="admin",
+                teacher_id=None,
+                class_ids=(),
+                method="GET",
+                parts=("api", "course-teachers"),
+                query={"course_id": ["11"], "semester": ["2026-2027-1"]},
+            )
+            handler.api_course_teachers(list_ctx)
+            self.assertEqual(handler.responses[-1][0], 200)
+            self.assertEqual(handler.responses[-1][1]["total"], 1)
+
+            bad_ctx = self._make_ctx(
+                role="admin",
+                teacher_id=None,
+                class_ids=(),
+                method="GET",
+                parts=("api", "course-teachers"),
+                query={"course_id": ["abc"]},
+            )
+            with self.assertRaises(ValueError):
+                handler.api_course_teachers(bad_ctx)
+
+
+class ResourceEnrollmentGuardTests(unittest.TestCase):
+    """通用选课成绩接口：锁定成绩不可修改，教师需满足任课关系。"""
+
+    def _run_put(self, role, existing, teaching=False):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from web.handlers import resources as resources_module
+        from web.handlers.resources import ResourcesMixin
+
+        updated = []
+
+        class FakeEnrollmentDAO:
+            def __init__(self, db):
+                pass
+
+            def get_by_id(self, eid):
+                return existing
+
+            def update(self, model):
+                updated.append(model)
+                return 1
+
+        class FakeStudentDAO:
+            def __init__(self, db):
+                pass
+
+            def get_by_id(self, sid):
+                return SimpleNamespace(sid=sid, class_id=10)
+
+        class DummyHandler(ResourcesMixin):
+            def __init__(self):
+                self.responses = []
+                self.payload = {
+                    "student_id": "1",
+                    "course_id": "11",
+                    "semester": "2026-2027-1",
+                    "usual_score": "80",
+                    "exam_score": "90",
+                }
+
+            def send_json(self, status, body):
+                self.responses.append((status, body))
+
+            def read_json(self):
+                return dict(self.payload)
+
+            def audit(self, *args, **kwargs):
+                pass
+
+        handler = DummyHandler()
+        user = {"id": 1, "role": role}
+        if role == "teacher":
+            user["teacher_id"] = 7
+        ctx = SimpleNamespace(
+            method="PUT",
+            db=None,
+            parts=("api", "enrollments", "5"),
+            query={},
+            user=user,
+            role=role,
+            teacher_class_ids=[10] if role == "teacher" else None,
+        )
+        with (
+            mock.patch.dict(resources_module.RESOURCE_DAO, {"enrollments": FakeEnrollmentDAO}),
+            mock.patch.object(resources_module, "StudentDAO", FakeStudentDAO),
+            mock.patch.object(resources_module, "teacher_teaches_course", lambda *args: teaching),
+        ):
+            try:
+                handler.api_resource_crud(ctx)
+            except ValueError as exc:
+                return handler, updated, exc
+        return handler, updated, None
+
+    def test_locked_enrollment_cannot_be_updated_via_generic_crud(self):
+        existing = Enrollment(
+            eid=5,
+            student_id=1,
+            course_id=11,
+            semester="2026-2027-1",
+            status="已完成",
+            usual_score=80,
+            exam_score=90,
+            final_score=87,
+            score_locked=1,
+        )
+        handler, updated, error = self._run_put("admin", existing)
+        self.assertIsNotNone(error)
+        self.assertIn("已锁定", str(error))
+        self.assertEqual(updated, [])
+
+    def test_teacher_generic_update_requires_teaching_relation(self):
+        existing = Enrollment(
+            eid=5,
+            student_id=1,
+            course_id=11,
+            semester="2026-2027-1",
+            status="已选课",
+        )
+        handler, updated, error = self._run_put("teacher", existing, teaching=False)
+        self.assertIsNone(error)
+        self.assertEqual(handler.responses[-1][0], 403)
+        self.assertIn("任教课程", handler.responses[-1][1]["error"])
+        self.assertEqual(updated, [])
+
+        handler, updated, error = self._run_put("teacher", existing, teaching=True)
+        self.assertIsNone(error)
+        self.assertEqual(handler.responses[-1][0], 200)
+        self.assertEqual(len(updated), 1)
 
 
 if __name__ == "__main__":
